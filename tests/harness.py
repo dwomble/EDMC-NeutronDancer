@@ -11,6 +11,7 @@ threading.get_native_id = lambda: 0
 
 import atexit
 import json
+import os
 import sys
 import tomllib
 from pathlib import Path
@@ -67,16 +68,16 @@ STARTUP_ATTRS:dict = {
 
 
 def reset_plugin_modules() -> None:
-    """Clear plugin modules so each test can import a fresh plugin runtime.
-    Router.utils is generic library code (no NeutronDancer state lives there) and must stay
-    loaded across tests -- resetting it would reload classes like TreeviewPlus under a new
-    identity each test, breaking isinstance() checks against a reference imported once at
-    module load time."""
-    for module_name in list(sys.modules):
-        is_router:bool = module_name == 'Router' or module_name.startswith('Router.')
-        is_router_utils:bool = module_name == 'Router.utils' or module_name.startswith('Router.utils.')
-        if module_name == 'load' or (is_router and not is_router_utils):
-            sys.modules.pop(module_name, None)
+    """Clear every module loaded from the plugin's own files so each test imports a fresh plugin."""
+    root:str = str(test_dir.parent) + os.sep
+    stale:list = []
+    for name, mod in list(sys.modules.items()):
+        paths:list = [getattr(mod, '__file__', None), *(getattr(mod, '__path__', None) or [])]
+        rels:list = [p[len(root):] for p in paths if isinstance(p, str) and p.startswith(root)]
+        if any(r.split(os.sep)[0] != 'tests' and not r.startswith('.') for r in rels): stale.append(name)
+
+    # Pop after scanning: a namespace package's __path__ looks up its parent in sys.modules
+    for name in stale: sys.modules.pop(name, None)
 
 
 class TestHarness:

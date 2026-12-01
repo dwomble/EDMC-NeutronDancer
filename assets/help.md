@@ -169,7 +169,7 @@ The Spansh **Engineer Plotter** plots an efficient route to engineer your ship. 
 
 ![Engineer Plotter](https://github.com/user-attachments/assets/5916e2c0-cc09-4a41-a1b3-dd2c99666102)
 
-The plan is per-ship and stored across restarts. It includes material costs and effects, takes into account which engineers you have unlocked, and shows which engineers can do the work and total material cost.
+The plan is per-ship and stored across restarts. It includes material costs and effects, and takes into account which engineers you have unlocked. It shows which engineers can do the work, the total material cost, and whether you have sufficient materials.
 
 ![Plan Popup](https://github.com/user-attachments/assets/3159ebd0-0b2c-4d5f-8e79-86d94e46a6ce)
 

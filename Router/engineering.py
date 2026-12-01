@@ -103,7 +103,7 @@ class Catalogue:
             Debug.logger.warning("Engineering catalogue not found at %s", file)
             cls.fetch()
         if not file.exists(): return None
-        names:tuple = ('coriolis_blueprints.json', 'coriolis_specials.json')
+        names:tuple = ('blueprints.json', 'specials.json')
         extra:list = [json.loads(p.read_text()) if (p := cls.path(n)).exists() else {} for n in names]
         return cls(json.loads(file.read_text())['values'], *extra)
 

@@ -14,6 +14,7 @@
 * Route type and ship name are included in suggested route save filename
 * Fuel reserve is validated against ship fuel capacity
 * Improved CSV loading and saving to better identify and handle various route types
+* Trigger update check when enabling pre-release downloads
 
 ### Bug Fixes
 

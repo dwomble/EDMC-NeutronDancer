@@ -28,7 +28,7 @@ from . import api
 SAVE_VARS:dict = {'system': '', 'src': '', 'dest': '', 'last_plot': 'Galaxy', 'route_params': {},
                   'ship_id': '', 'cargo': 0, 'shiplist': {}, 'history': [], 'carrier_id': '',
                   'carrier_state': CarrierStates.Idle, 'carrier_location': '', 'carrier_destination': '',
-                  'window_geometries' : {}, 'engineers': {}, 'plans': {}}
+                  'window_geometries' : {}, 'engineers': {}}
 
 @singleton
 class Router():
@@ -78,10 +78,9 @@ class Router():
 
         self.window_geometries:dict = {}
 
-        # Engineer name to journal progress ("Unlocked" etc), and each ship's engineering plan by ship id
+        # Engineer name to journal progress ("Unlocked" etc)
         self.engineers:dict = {}
         self.materials:dict = {} # Journal material name to count held, from EDMC's state
-        self.plans:dict = {}
 
         self._load()
 
@@ -115,7 +114,7 @@ class Router():
         On a ship swap we don't get the full loadout so we have to rely on our shipyard and hope we've seen this ship before
         """
         # Keep the outgoing ship's fuel level for plotting from it later
-        if self.ship: self._save_ship(self.ship)
+        if self.ship: self.save_ship(self.ship)
 
         ship = self.load_ship(ship_id)
         if not ship or not ship.id or ship.base_mass == 0.0:
@@ -149,7 +148,9 @@ class Router():
             Debug.logger.error(f"Ship {ship.name} has no base mass, cannot add loadout")
             return
         if self.ship and ship.id == self.ship.id: ship.fuel = self.ship.fuel
-        self._save_ship(ship)
+        saved:Ship|None = self.load_ship(ship.id)
+        if saved: ship.plan = saved.plan
+        self.save_ship(ship)
 
         # If we always get a swap_ship() when switching this will be redundant.
         if not ship.id or ship.id == self.ship_id:
@@ -692,21 +693,24 @@ class Router():
         if which == self.ship_id and self.ship: return self.ship
         if which in self.shiplist.values(): which = self.shipid(which)
 
-        dir:Path = Path(Context.plugin_dir) / DATA_DIR / SHIP_DIR
-        dir.mkdir(parents=True, exist_ok=True)
-        file:Path = dir / f"{which}.json"
+        file:Path = self._ship_file(which)
         if file.exists():
             with open(file) as json_file:
                 return Ship(json.load(json_file))
 
 
     @catch_exceptions
-    def _save_ship(self, ship:Ship) -> None:
+    def save_ship(self, ship:Ship) -> None:
+        """ Save a ship's loadout and engineering plan """
+        with open(self._ship_file(ship.id), 'w') as outfile:
+            json.dump(ship.as_dict(), outfile, indent=4)
+
+
+    def _ship_file(self, ship_id:str) -> Path:
+        """ Where a ship's details are saved """
         dir:Path = Path(Context.plugin_dir) / DATA_DIR / SHIP_DIR
         dir.mkdir(parents=True, exist_ok=True)
-        file:Path = dir / f"{ship.id}.json"
-        with open(file, 'w') as outfile:
-            json.dump(ship.as_dict(), outfile, indent=4)
+        return dir / f"{ship_id}.json"
 
 
     @catch_exceptions
@@ -739,7 +743,7 @@ class Router():
     @catch_exceptions
     def save(self) -> None:
         """ Save state to file """
-        if self.ship: self._save_ship(self.ship)
+        if self.ship: self.save_ship(self.ship)
 
         dir:Path = Path(Context.plugin_dir) / DATA_DIR
         dir.mkdir(parents=True, exist_ok=True)
@@ -765,7 +769,7 @@ class Router():
 
         if 'carrier_state' in data and isinstance(data['carrier_state'], str):
             data['carrier_state'] = CarrierStates[data['carrier_state']]
-        # Older saves wrote the departure under a mistyped key
+        # Migration, remove later: older saves wrote the departure under a mistyped key
         departure:str|None = data.get('carrier_departure') or data.get('self.carrier_departure')
         self.carrier_departure = datetime.fromisoformat(departure) if departure else None
         [setattr(self, k, data.get(k, v)) for k, v in SAVE_VARS.items()]
@@ -779,6 +783,13 @@ class Router():
 
         self.ship = Ship(data.get('ship', {}))
         self.menu_ship = Ship(data['menu_ship']) if data.get('menu_ship') else None
+
+        # Migration, remove later: plans used to be kept here rather than with each ship
+        for ship_id, plan in data.get('plans', {}).items():
+            saved:Ship|None = self.load_ship(ship_id)
+            if not plan or not saved or saved.plan: continue
+            saved.plan = plan
+            self.save_ship(saved)
         ships = {k: Ship(data) for k, data in data.get('ships', {}).items()}
 
         # Migrate
@@ -791,5 +802,5 @@ class Router():
             Debug.logger.info(f"Migrating save data to new structure")
             self.shiplist = {}
             for ship in ships.values(): self.shiplist[ship.id] = ship.name
-            [self._save_ship(ship) for ship in ships.values()]
+            [self.save_ship(ship) for ship in ships.values()]
             self.save()

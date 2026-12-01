@@ -556,7 +556,7 @@ class EngineerPlotter(Plotter):
             self.summary['text'] = ''
             return
 
-        plan:list = Context.router.plans.get(ship.id, [])
+        plan:list = ship.plan
         allowed:set = set(self._allowed(cat))
         n:int = len(cat.request(ship, plan, allowed))
         need, unknown = cat.total(ship, plan, allowed)
@@ -610,7 +610,7 @@ class EngineerPlotter(Plotter):
         if not allowed:
             Context.ui.show_error(errs['no_engineers'])
             return
-        blueprints:list = cat.request(ship, Context.router.plans.get(ship.id, []), set(allowed))
+        blueprints:list = cat.request(ship, ship.plan, set(allowed))
         if not blueprints:
             Context.ui.show_error(errs['no_plan'])
             return

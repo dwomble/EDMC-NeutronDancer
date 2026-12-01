@@ -25,6 +25,9 @@ class Ship:
         # Last known fuel across all main tanks, saved with the ship since only the current ship's is live
         self.fuel:float|None = entry.get('FuelLevel')
 
+        # Planned engineering, as entries of slot, item, blueprint, grade and effect
+        self.plan:list = entry.get('EngineeringPlan', [])
+
         # The journal loadout entry
         self.loadout:dict = {}
 
@@ -40,7 +43,7 @@ class Ship:
             Debug.logger.error(f"Modules not loaded, cannot initialize ship.")
             return
 
-        self.loadout = {k: v for k, v in entry.items() if k != 'FuelLevel'}
+        self.loadout = {k: v for k, v in entry.items() if k not in ('FuelLevel', 'EngineeringPlan')}
 
         # Create Standard Loadout Exchange Format (SLEF)
         self.slef:list = [{
@@ -134,4 +137,6 @@ class Ship:
         return self.__repr__()
 
     def as_dict(self) -> dict:
-        return self.loadout if self.fuel is None else {**self.loadout, 'FuelLevel': self.fuel}
+        """ The loadout with the fuel level and engineering plan """
+        data:dict = self.loadout if self.fuel is None else {**self.loadout, 'FuelLevel': self.fuel}
+        return {**data, 'EngineeringPlan': self.plan} if self.plan else data

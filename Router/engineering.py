@@ -46,6 +46,7 @@ class Catalogue:
         self.grades:dict = {k.lower(): b['grades'] for k, b in blueprints.items()}
         self.specials:dict = specials
 
+        # Manual modifications to Coriolis data
         # Spansh lists weapon blueprints and experimentals under Life Support, but only hardpoints take them
         for m in self.mods.values():
             if any(i.startswith('hpt_') for i in m['items']): continue
@@ -209,7 +210,7 @@ class PlanWindow:
         self.mods:dict = {m['slot']: m for m in mods if m['fixed'] or cat.offered(m['kind'], allowed)}
 
         # Each module's planned (blueprint, grade, effect): its saved plan if still fitted, else what it has
-        saved:dict = {p['slot']: p for p in Context.router.plans.get(ship.id, [])}
+        saved:dict = {p['slot']: p for p in ship.plan}
         self.plan:dict = {s: cat.planned(m['kind'], p) if (p := saved.get(s)) and p['item'] == m['item'] and not m['fixed']
                           else (m['blueprint'], m['grade'], m['effect']) for s, m in self.mods.items()}
         self.slot:str|None = None
@@ -447,8 +448,12 @@ class PlanWindow:
     @catch_exceptions
     def close(self) -> None:
         """ Save the plan for the ship, keeping plans for modules hidden by the region, then close. """
-        hidden:list = [p for p in Context.router.plans.get(self.ship.id, []) if p['slot'] not in self.mods]
-        Context.router.plans[self.ship.id] = hidden + self._entries()
+        self.ship.plan = [p for p in self.ship.plan if p['slot'] not in self.mods] + self._entries()
+        Context.router.save_ship(self.ship)
+
+        # The router keeps its own copies of the current and menu ships, which route.json saves
+        for copy in (Context.router.ship, Context.router.menu_ship):
+            if copy and copy.id == self.ship.id: copy.plan = self.ship.plan
         Context.router.window_geometries['plan'] = self.window.winfo_geometry()
         Context.router.save()
         self.window.destroy()

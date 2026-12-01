@@ -623,6 +623,7 @@ class Router():
             Context.route.update_route(0, self.system)
             Context.overlay.update_overlays()
             Context.overlay.show_frame('Default')
+            api.emit_event(Context.route.fleetcarrier)
 
             return True
 
@@ -745,7 +746,7 @@ class Router():
 
         save:dict = {k: getattr(self, k, v) for k, v in SAVE_VARS.items()}
         save['carrier_state'] = self.carrier_state.name # Need to convert to
-        save['self.carrier_departure'] = self.carrier_departure.isoformat() if self.carrier_departure else None
+        save['carrier_departure'] = self.carrier_departure.isoformat() if self.carrier_departure else None
         save['ship'] = self.ship.as_dict() if self.ship else {}
         save['menu_ship'] = self.menu_ship.as_dict() if self.menu_ship else {}
         if Context.route != None:
@@ -757,8 +758,9 @@ class Router():
 
         if 'carrier_state' in data and isinstance(data['carrier_state'], str):
             data['carrier_state'] = CarrierStates[data['carrier_state']]
-        if 'carrier_departure' in data and isinstance(data['carrier_departure'], str):
-            data['carrier_departure'] = datetime.fromisoformat(data['carrier_departure'])
+        # Older saves wrote the departure under a mistyped key
+        departure:str|None = data.get('carrier_departure') or data.get('self.carrier_departure')
+        self.carrier_departure = datetime.fromisoformat(departure) if departure else None
         [setattr(self, k, data.get(k, v)) for k, v in SAVE_VARS.items()]
 
         r = data.get('route', ([], [], -1, {}))

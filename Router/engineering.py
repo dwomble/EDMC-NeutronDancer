@@ -22,13 +22,13 @@ from .ship import Ship
 NONE:str = ''
 GROUPS:tuple = ('hardpoint', 'utility', 'core', 'optional')  # outfitting's order, as lbls keys
 
-def short(need:dict) -> dict:
+def short_mats(need:dict) -> dict:
     """ The needed materials you hold too few of, with how many you have. """
     have:dict = {n: Context.router.materials.get(MATERIALS.get(n, re.sub(r'[^a-z0-9]', '', n.lower())), 0) for n in need}
     return {n: h for n, h in have.items() if h < need[n]}
 
 
-def trim(module:str, name:str) -> str:
+def trim_name(module:str, name:str) -> str:
     """ A blueprint or effect name without the module's name or initials. """
     words:list = module.split()
     pats:list = [re.escape(module)] + ([''.join(w[0] for w in words)] if len(words) > 1 else [])
@@ -69,7 +69,7 @@ class Catalogue:
 
     def name(self, kind:str, part:str, key:str|None) -> str:
         """ Display name for a blueprint or effect key. """
-        return trim(self.mods[kind]['name'], self.mods[kind][part][key]['name']) if key else NONE
+        return trim_name(self.mods[kind]['name'], self.mods[kind][part][key]['name']) if key else NONE
 
     def region(self, region:str) -> list:
         """ Names of the engineers in a region, or everywhere for an empty region. """
@@ -302,7 +302,7 @@ class PlanWindow:
         planned:tuple = ('', '', '') if self.plan[slot] == now else self._cells(m['kind'], *self.plan[slot])
         if m['fixed']: planned = (lbls['pre_engineered'], '', '')
         need:dict|None = {} if m['fixed'] else self.cat.cost(now, self.plan[slot])
-        mats:str = '?' if need is None else '' if not need else '✗' if short(need) else '✓'
+        mats:str = '?' if need is None else '' if not need else '✗' if short_mats(need) else '✓'
         return (lbls[GROUPS[m['group']]], self.cat.mods[m['kind']]['name'], *cells, *planned, mats)
 
 
@@ -406,7 +406,7 @@ class PlanWindow:
             self.mats[1]['text'] = ''
             return
 
-        lacking:dict = short(need)
+        lacking:dict = short_mats(need)
         lines:list = [f"{n} {name}" + (f" ({lbls['have'].format(n=lacking[name])})" if name in lacking else '')
                       for name, n in sorted(need.items())]
         if unknown: lines.append(lbls['unknown_count'].format(n=unknown))

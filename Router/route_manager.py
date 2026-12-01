@@ -19,7 +19,7 @@ from .context import Context
 from .ship import Ship
 from .route import Route
 from .plotters import PLOTTER_SPECS
-from .engineering import trim
+from .engineering import trim_name
 from .local.index import Index
 from .local.search import Planner, Cancelled
 from .local.index import Combined
@@ -368,10 +368,12 @@ class Router():
                 res:list = [{'system': h['name'], 'distance_jumped': h['jumpDist'], 'distance_left': h['remainingDist'],
                              'jumps': h['plainJumps'], 'neutron_star': i + 1 < len(hops) and hops[i + 1]['boosted']}
                             for i, h in enumerate(hops)]
+
             elif url == LOCAL_ROUTE:
                 local:list|None = self._local_result(type, params)
                 if local is None: return
                 res = local
+
             elif url == SPANSH_ENGINEER_ROUTE:
                 body:dict = {k: params[k] for k in ('source', 'blueprints', 'engineers') if k in params}
                 posted:Response = Context.session.post(url, json=body, timeout=SPANSH_TIMEOUT,
@@ -379,6 +381,7 @@ class Router():
                 spansh:list|None = self._spansh_result(type, url, params, posted)
                 if spansh is None: return
                 res = spansh
+
             else:
                 posted = Context.session.post(url, data=params, timeout=SPANSH_TIMEOUT,
                                               headers={'User-Agent': Context.plugin_useragent,
@@ -392,9 +395,8 @@ class Router():
                 self.plot_error(type, params, None)
                 return
 
-            cols:list = []; hdrs:list = []; h:str
+            cols:list = []; hdrs:list = []; h:str; k:str
             for h in HEADERS:
-                k:str
                 for k in res[0].keys():
                     if HEADER_MAP.get(k, '') == h:
                         hdrs.append(h)
@@ -452,7 +454,7 @@ class Router():
         """ Spansh's exact name, coordinates and id64 for a system, or None if it isn't found """
         if name.casefold() == self.system.casefold() and self.star_pos: return self.system, self.star_pos, self.address
         resp:Response = Context.session.get(SPANSH_SEARCH_SYSTEMS, params={'q': name}, headers={'User-Agent': Context.plugin_useragent},
-                                    timeout=SPANSH_TIMEOUT)
+                                            timeout=SPANSH_TIMEOUT)
         hits:list = resp.json().get('results', []) if resp.status_code == 200 else []
         hit:dict|None = next((h for h in hits if h.get('name', '').casefold() == name.casefold()), None)
         return (hit['name'], (hit['x'], hit['y'], hit['z']), hit.get('id64')) if hit else None
@@ -494,6 +496,7 @@ class Router():
         if src is None or dest is None:
             self.plot_error(which, params, 'no_system_id')
             return None
+
         if self.cancel_plot: return None
 
         # A new plot clears cancel_plot, so the count is what stops one still running from before
@@ -505,6 +508,7 @@ class Router():
                                           lambda: self.cancel_plot or self.plots != mine)
         except Cancelled:
             return None
+
         if steps and steps[-1].kind == 'fail':
             self.plot_error(which, params, f"Local route stopped after {len(steps) - 1} jumps: {steps[-1].name}")
             return None
@@ -556,19 +560,22 @@ class Router():
             # Every "systems containing bodies" route (Road to Riches and its body_types-filtered
             # variants, plus Exobiology) returns this same nested shape.
             return self._flatten_bodies_result(raw_result)
+
         if url == SPANSH_TRADE_ROUTE:
             return self._flatten_trade_result(raw_result)
+
         if url == SPANSH_ENGINEER_ROUTE:
             rows:list = []
             for j in raw_result.get('jumps', []):
                 mods:dict = {}
                 for b in j.get('blueprints', []):
-                    mods.setdefault(b['module_name'], []).append(f"G{b['grade']} {trim(b['module_name'], b['name'])}")
-                for e in j.get('effects', []): mods.setdefault(e['module_name'], []).append(trim(e['module_name'], e['name']))
+                    mods.setdefault(b['module_name'], []).append(f"G{b['grade']} {trim_name(b['module_name'], b['name'])}")
+                for e in j.get('effects', []): mods.setdefault(e['module_name'], []).append(trim_name(e['module_name'], e['name']))
                 rows.append({'system': j['system'], 'engineer': j.get('engineer', ''),
                              'engineering': '; '.join(f"{m}: {' + '.join(v)}" for m, v in mods.items()),
                              'distance': j.get('distance', 0), 'x': j.get('x'), 'y': j.get('y'), 'z': j.get('z'), 'id64': j.get('id64')})
             return rows
+
         if url == SPANSH_FLEETCARRIER_ROUTE:
             # distance == 0 marks bookkeeping rows -- the initial source, and each
             # requested stop's leg-restart duplicate -- not real jumps. Every other row,
@@ -624,7 +631,6 @@ class Router():
             Context.overlay.update_overlays()
             Context.overlay.show_frame('Default')
             api.emit_event(Context.route.fleetcarrier)
-
             return True
 
         except Exception as e:
@@ -641,6 +647,7 @@ class Router():
                 Context.ui.show_error(errs['no_filename'])
                 return False
             return True
+
         except Exception as e:
             Debug.logger.error("Failed to save route:", exc_info=e)
             Context.ui.show_error(errs['export_error'])

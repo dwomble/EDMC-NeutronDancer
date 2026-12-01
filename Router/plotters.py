@@ -18,7 +18,7 @@ from .constants import (lbls, btns, tts, errs, SPANSH_ENGINEER_ROUTE, SPANSH_ROU
 from .context import Context
 from .route import Route
 from .ship import Ship
-from .engineering import Catalogue, PlanWindow, short
+from .engineering import Catalogue, PlanWindow, short_mats
 from threading import Thread
 
 WIDTH3:int = 9
@@ -560,7 +560,7 @@ class EngineerPlotter(Plotter):
         allowed:set = set(self._allowed(cat))
         n:int = len(cat.request(ship, plan, allowed))
         need, unknown = cat.total(ship, plan, allowed)
-        status:str = lbls['plan_short'] if short(need) else '' if unknown else lbls['plan_ready']
+        status:str = lbls['plan_short'] if short_mats(need) else '' if unknown else lbls['plan_ready']
         self.summary['text'] = lbls['plan_count'].format(n=n) + status if n else ''
 
     @catch_exceptions

@@ -276,7 +276,7 @@ lbls:dict = {
     "blueprint": "Blueprint",
     "grade": "Grade",
     "effect": "Experimental",
-    "engineers": "Engineers",
+    "engineers": "Possible Engineers",
     "pre_engineered": "Pre-engineered",
     "materials": "Materials",
     "cost_unknown": "Cost unknown",

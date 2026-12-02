@@ -484,9 +484,11 @@ class LocalPlotter(Plotter):
                        'cargo': int(cargo) if re.match(r"^\d+$", cargo) else 0,
                        'reserve_size': int(round(float(reserve), 0)) if re.match(r"^\d+(\.\d+)?$", reserve) else 0}
 
-        # The ship you're in only has its live fuel where you are now; another ship's saved fuel is where it's parked
-        known:bool = ship.id != Context.router.ship_id or params['from'].casefold() == Context.router.system.casefold()
-        params['fuel'] = min(ship.fuel, ship.tank_size) if known and ship.fuel is not None else ship.tank_size
+        params['fuel'] = ship.tank_size
+        # Use live fuel if we reliably know it.
+        if ship.id == Context.router.ship_id and Context.router.system and \
+           params['from'].casefold() == Context.router.system.casefold() and ship.fuel:
+            params['fuel'] = ship.fuel
 
         for ac, v in ((self.src_ac, params['from']), (self.dest_ac, params['to'])):
             if not v: ac.set_error_style()

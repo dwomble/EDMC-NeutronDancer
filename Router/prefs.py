@@ -121,8 +121,7 @@ class Prefs:
         # If they turned on prerelease updates, for a check for updates now
         if not Context.updater.accept_prerelease and config.get_bool(f"{Context.plugin_name}_install_prereleases"):
             Context.updater.accept_prerelease = True
-            config.delete(f"{GH_PROJECT}_last_update_check")
-            Context.updater.check_for_update(Context.plugin_version)
+            Context.updater.check_for_update(Context.plugin_version, interval=0)
 
 
     def _load_prefs(self) -> None:

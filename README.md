@@ -21,7 +21,7 @@ Neutron Dancer makes neutron jumping easier by letting you plot any of a variety
   - **Local**: Fully Local Neutron Plotter, Boxel Surveyor
 - Automatic insertion of the next system to the paste buffer on system arrival, opening galaxy map, both or neither.
 - Button to copy system name into your paste buffer.
-- Remembers your route, progress, ships, loadouts, and destinations across sessions.
+- Remembers your route, progress, ships, loadouts, engineering plans, and destinations across sessions.
 - Refuel locations and Neutron stars are highlighted.
 - System name auto-completion.
 - CSV import supports almost any route file or route type.
@@ -32,7 +32,8 @@ Neutron Dancer makes neutron jumping easier by letting you plot any of a variety
   - [Modern Overlay](https://github.com/SweetJonnySauce/EDMCModernOverlay) for in game display of routes and countdown timers.
   - Chat commands (`!nd next`, `!nd previous`, `!nd copy`)
   - [Hotkeys](https://github.com/SweetJonnySauce/EDMCHotkeys) for next waypoint, previous waypoint, and copy to clipboard operations.
-- Fully EDMC theme compliant.
+- EDMC theme compliant.
+- Supports plugin reordering
 - API for integration with other plugins such as [Route Scoop](https://gitlab.com/inutt/edmc-jump-fuel-plugin).
 
 ## Installation
@@ -47,19 +48,20 @@ Neutron Dancer makes neutron jumping easier by letting you plot any of a variety
 
 ![Idle View](https://github.com/user-attachments/assets/32a2034a-06f6-4805-87c6-dab7fbddd57a)
 
-By default Neutron Dancer starts in a minimized mode in order to be as unobtrusive as possible when not in use. To plot a route click **do the neutron dance** to open the route plotting form.
+By default Neutron Dancer starts in a minimized mode in order to be as unobtrusive as possible when not in use. To plot a route click **do the neutron dance** to open the route plotting form. You can move Neutron Dancer in your plugin order with the up and down arrows.
 
 Neutron Dancer supports direct route creation for:
 
+1. Safety Dance - a fast, local Neutron Plotter
 1. The sophisticated Spansh Galaxy Plotter
 1. The simpler Spansh Neutron Plotter
 1. Indestinate's ([IndyHost](https://neutron.indyhost.org/)) Neutron Plotter
-1. Local Neutron Plotter
 1. Road to Riches
 1. Expressway to Exomastery
 1. Trade Planner
 1. Tourist Route
 1. Fleet Carrier Route
+1. Engineer Plotter
 1. Boxel Surveyor
 
 To plot a route select the route type from the dropdown menu, enter the required details and click `Calculate`.

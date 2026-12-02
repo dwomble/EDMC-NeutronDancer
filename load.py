@@ -45,7 +45,7 @@ def plugin_start3(plugin_dir: str) -> str:
 
     Context.localdata = LocalData(Path(Context.plugin_dir) / DATA_DIR, Path(Context.plugin_dir) / 'updates' / 'star-data')
 
-    Context.updater.check_for_update(Context.plugin_version, extra=refresh_data)
+    Context.updater.check_for_update(Context.plugin_version, interval=(6 * 3600), extra=refresh_data)
 
     Context.notices = Notices(GH_USER, GH_PROJECT, GH_MAIN)
     Context.notices.check_for_notices()

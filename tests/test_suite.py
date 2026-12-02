@@ -23,6 +23,7 @@ from tests.edmc import edmc_data
 from Router.utils.treeviewplus import TreeviewPlus
 from Router.utils import th
 from Router.utils.updater import Updater, Notices
+import Router.utils.updater as updater_module
 
 # Setup path for imports
 plugin_dir:Path = Path(__file__).parent
@@ -119,7 +120,7 @@ class TestUpdater:
         """ The extra (data) check runs on the update schedule even where a git checkout skips the plugin update. """
         (tmp_path / ".git").mkdir()
         updater = Updater(str(tmp_path), "dwomble", "EDMC-NeutronDancer-ExtraTest")
-        monkeypatch.setattr(sys.modules[Updater.__module__], 'DELAY', 0)
+        monkeypatch.setattr(updater_module, 'UPDATE_DELAY', 0)
         extra = Mock()
         with patch.object(updater, 'get_release') as release:
             updater.check_for_update("1.0.0", interval=-1, extra=extra)
@@ -2436,6 +2437,7 @@ class TestRouteWindow:
     def test_table_selection_copies_system_name(self, harness: TestHarness) -> None:
         """Selecting a table row should copy the system name to the clipboard."""
         from Router.route_window import RouteWindow
+        from Router.utils.treeviewplus import TreeviewPlus
         window: RouteWindow = harness.plugin.ui.window_route
         filename: str = str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")
 

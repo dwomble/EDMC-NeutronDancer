@@ -19,7 +19,7 @@ from .context import Context
 from .ship import Ship
 from .route import Route
 from .plotters import PLOTTER_SPECS
-from .engineering import trim
+from .engineering import trim_name
 from .local.index import Index
 from .local.search import Planner, Cancelled
 from .local.index import Combined
@@ -28,7 +28,7 @@ from . import api
 SAVE_VARS:dict = {'system': '', 'src': '', 'dest': '', 'last_plot': 'Galaxy', 'route_params': {},
                   'ship_id': '', 'cargo': 0, 'shiplist': {}, 'history': [], 'carrier_id': '',
                   'carrier_state': CarrierStates.Idle, 'carrier_location': '', 'carrier_destination': '',
-                  'window_geometries' : {}, 'engineers': {}, 'plans': {}}
+                  'window_geometries' : {}, 'engineers': {}}
 
 @singleton
 class Router():
@@ -78,10 +78,9 @@ class Router():
 
         self.window_geometries:dict = {}
 
-        # Engineer name to journal progress ("Unlocked" etc), and each ship's engineering plan by ship id
+        # Engineer name to journal progress ("Unlocked" etc)
         self.engineers:dict = {}
         self.materials:dict = {} # Journal material name to count held, from EDMC's state
-        self.plans:dict = {}
 
         self._load()
 
@@ -115,7 +114,7 @@ class Router():
         On a ship swap we don't get the full loadout so we have to rely on our shipyard and hope we've seen this ship before
         """
         # Keep the outgoing ship's fuel level for plotting from it later
-        if self.ship: self._save_ship(self.ship)
+        if self.ship: self.save_ship(self.ship)
 
         ship = self.load_ship(ship_id)
         if not ship or not ship.id or ship.base_mass == 0.0:
@@ -149,7 +148,9 @@ class Router():
             Debug.logger.error(f"Ship {ship.name} has no base mass, cannot add loadout")
             return
         if self.ship and ship.id == self.ship.id: ship.fuel = self.ship.fuel
-        self._save_ship(ship)
+        saved:Ship|None = self.load_ship(ship.id)
+        if saved: ship.plan = saved.plan
+        self.save_ship(ship)
 
         # If we always get a swap_ship() when switching this will be redundant.
         if not ship.id or ship.id == self.ship_id:
@@ -368,10 +369,12 @@ class Router():
                 res:list = [{'system': h['name'], 'distance_jumped': h['jumpDist'], 'distance_left': h['remainingDist'],
                              'jumps': h['plainJumps'], 'neutron_star': i + 1 < len(hops) and hops[i + 1]['boosted']}
                             for i, h in enumerate(hops)]
+
             elif url == LOCAL_ROUTE:
                 local:list|None = self._local_result(type, params)
                 if local is None: return
                 res = local
+
             elif url == SPANSH_ENGINEER_ROUTE:
                 body:dict = {k: params[k] for k in ('source', 'blueprints', 'engineers') if k in params}
                 posted:Response = Context.session.post(url, json=body, timeout=SPANSH_TIMEOUT,
@@ -379,6 +382,7 @@ class Router():
                 spansh:list|None = self._spansh_result(type, url, params, posted)
                 if spansh is None: return
                 res = spansh
+
             else:
                 posted = Context.session.post(url, data=params, timeout=SPANSH_TIMEOUT,
                                               headers={'User-Agent': Context.plugin_useragent,
@@ -392,9 +396,8 @@ class Router():
                 self.plot_error(type, params, None)
                 return
 
-            cols:list = []; hdrs:list = []; h:str
+            cols:list = []; hdrs:list = []; h:str; k:str
             for h in HEADERS:
-                k:str
                 for k in res[0].keys():
                     if HEADER_MAP.get(k, '') == h:
                         hdrs.append(h)
@@ -452,7 +455,7 @@ class Router():
         """ Spansh's exact name, coordinates and id64 for a system, or None if it isn't found """
         if name.casefold() == self.system.casefold() and self.star_pos: return self.system, self.star_pos, self.address
         resp:Response = Context.session.get(SPANSH_SEARCH_SYSTEMS, params={'q': name}, headers={'User-Agent': Context.plugin_useragent},
-                                    timeout=SPANSH_TIMEOUT)
+                                            timeout=SPANSH_TIMEOUT)
         hits:list = resp.json().get('results', []) if resp.status_code == 200 else []
         hit:dict|None = next((h for h in hits if h.get('name', '').casefold() == name.casefold()), None)
         return (hit['name'], (hit['x'], hit['y'], hit['z']), hit.get('id64')) if hit else None
@@ -494,6 +497,7 @@ class Router():
         if src is None or dest is None:
             self.plot_error(which, params, 'no_system_id')
             return None
+
         if self.cancel_plot: return None
 
         # A new plot clears cancel_plot, so the count is what stops one still running from before
@@ -505,6 +509,7 @@ class Router():
                                           lambda: self.cancel_plot or self.plots != mine)
         except Cancelled:
             return None
+
         if steps and steps[-1].kind == 'fail':
             self.plot_error(which, params, f"Local route stopped after {len(steps) - 1} jumps: {steps[-1].name}")
             return None
@@ -556,19 +561,22 @@ class Router():
             # Every "systems containing bodies" route (Road to Riches and its body_types-filtered
             # variants, plus Exobiology) returns this same nested shape.
             return self._flatten_bodies_result(raw_result)
+
         if url == SPANSH_TRADE_ROUTE:
             return self._flatten_trade_result(raw_result)
+
         if url == SPANSH_ENGINEER_ROUTE:
             rows:list = []
             for j in raw_result.get('jumps', []):
                 mods:dict = {}
                 for b in j.get('blueprints', []):
-                    mods.setdefault(b['module_name'], []).append(f"G{b['grade']} {trim(b['module_name'], b['name'])}")
-                for e in j.get('effects', []): mods.setdefault(e['module_name'], []).append(trim(e['module_name'], e['name']))
+                    mods.setdefault(b['module_name'], []).append(f"G{b['grade']} {trim_name(b['module_name'], b['name'])}")
+                for e in j.get('effects', []): mods.setdefault(e['module_name'], []).append(trim_name(e['module_name'], e['name']))
                 rows.append({'system': j['system'], 'engineer': j.get('engineer', ''),
                              'engineering': '; '.join(f"{m}: {' + '.join(v)}" for m, v in mods.items()),
                              'distance': j.get('distance', 0), 'x': j.get('x'), 'y': j.get('y'), 'z': j.get('z'), 'id64': j.get('id64')})
             return rows
+
         if url == SPANSH_FLEETCARRIER_ROUTE:
             # distance == 0 marks bookkeeping rows -- the initial source, and each
             # requested stop's leg-restart duplicate -- not real jumps. Every other row,
@@ -623,7 +631,7 @@ class Router():
             Context.route.update_route(0, self.system)
             Context.overlay.update_overlays()
             Context.overlay.show_frame('Default')
-
+            api.emit_event(Context.route.fleetcarrier)
             return True
 
         except Exception as e:
@@ -640,6 +648,7 @@ class Router():
                 Context.ui.show_error(errs['no_filename'])
                 return False
             return True
+
         except Exception as e:
             Debug.logger.error("Failed to save route:", exc_info=e)
             Context.ui.show_error(errs['export_error'])
@@ -684,21 +693,24 @@ class Router():
         if which == self.ship_id and self.ship: return self.ship
         if which in self.shiplist.values(): which = self.shipid(which)
 
-        dir:Path = Path(Context.plugin_dir) / DATA_DIR / SHIP_DIR
-        dir.mkdir(parents=True, exist_ok=True)
-        file:Path = dir / f"{which}.json"
+        file:Path = self._ship_file(which)
         if file.exists():
             with open(file) as json_file:
                 return Ship(json.load(json_file))
 
 
     @catch_exceptions
-    def _save_ship(self, ship:Ship) -> None:
+    def save_ship(self, ship:Ship) -> None:
+        """ Save a ship's loadout and engineering plan """
+        with open(self._ship_file(ship.id), 'w') as outfile:
+            json.dump(ship.as_dict(), outfile, indent=4)
+
+
+    def _ship_file(self, ship_id:str) -> Path:
+        """ Where a ship's details are saved """
         dir:Path = Path(Context.plugin_dir) / DATA_DIR / SHIP_DIR
         dir.mkdir(parents=True, exist_ok=True)
-        file:Path = dir / f"{ship.id}.json"
-        with open(file, 'w') as outfile:
-            json.dump(ship.as_dict(), outfile, indent=4)
+        return dir / f"{ship_id}.json"
 
 
     @catch_exceptions
@@ -731,7 +743,7 @@ class Router():
     @catch_exceptions
     def save(self) -> None:
         """ Save state to file """
-        if self.ship: self._save_ship(self.ship)
+        if self.ship: self.save_ship(self.ship)
 
         dir:Path = Path(Context.plugin_dir) / DATA_DIR
         dir.mkdir(parents=True, exist_ok=True)
@@ -745,7 +757,7 @@ class Router():
 
         save:dict = {k: getattr(self, k, v) for k, v in SAVE_VARS.items()}
         save['carrier_state'] = self.carrier_state.name # Need to convert to
-        save['self.carrier_departure'] = self.carrier_departure.isoformat() if self.carrier_departure else None
+        save['carrier_departure'] = self.carrier_departure.isoformat() if self.carrier_departure else None
         save['ship'] = self.ship.as_dict() if self.ship else {}
         save['menu_ship'] = self.menu_ship.as_dict() if self.menu_ship else {}
         if Context.route != None:
@@ -757,8 +769,9 @@ class Router():
 
         if 'carrier_state' in data and isinstance(data['carrier_state'], str):
             data['carrier_state'] = CarrierStates[data['carrier_state']]
-        if 'carrier_departure' in data and isinstance(data['carrier_departure'], str):
-            data['carrier_departure'] = datetime.fromisoformat(data['carrier_departure'])
+        # Migration, remove later: older saves wrote the departure under a mistyped key
+        departure:str|None = data.get('carrier_departure') or data.get('self.carrier_departure')
+        self.carrier_departure = datetime.fromisoformat(departure) if departure else None
         [setattr(self, k, data.get(k, v)) for k, v in SAVE_VARS.items()]
 
         r = data.get('route', ([], [], -1, {}))
@@ -770,6 +783,13 @@ class Router():
 
         self.ship = Ship(data.get('ship', {}))
         self.menu_ship = Ship(data['menu_ship']) if data.get('menu_ship') else None
+
+        # Migration, remove later: plans used to be kept here rather than with each ship
+        for ship_id, plan in data.get('plans', {}).items():
+            saved:Ship|None = self.load_ship(ship_id)
+            if not plan or not saved or saved.plan: continue
+            saved.plan = plan
+            self.save_ship(saved)
         ships = {k: Ship(data) for k, data in data.get('ships', {}).items()}
 
         # Migrate
@@ -782,5 +802,5 @@ class Router():
             Debug.logger.info(f"Migrating save data to new structure")
             self.shiplist = {}
             for ship in ships.values(): self.shiplist[ship.id] = ship.name
-            [self._save_ship(ship) for ship in ships.values()]
+            [self.save_ship(ship) for ship in ships.values()]
             self.save()

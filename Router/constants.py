@@ -118,8 +118,8 @@ TRUE:list = [True, "True", "true", "YES", "Yes", "yes", 1, "1"]
 FALSE:list = [False, "False", "false", "NO", "No", "no", 0, "0"]
 
 # Cached file: (url, days before it's fetched again); Coriolis's costs rarely change
-SOURCES:dict = {'engineering.json': (SPANSH_ENGINEER_BLUEPRINTS, 7), 'coriolis_blueprints.json': (f"{CORIOLIS_DATA}/blueprints.json", 30),
-                'coriolis_specials.json': (f"{CORIOLIS_DATA}/specials.json", 30)}
+SOURCES:dict = {'engineering.json': (SPANSH_ENGINEER_BLUEPRINTS, 7), 'blueprints.json': (f"{CORIOLIS_DATA}/blueprints.json", 30),
+                'specials.json': (f"{CORIOLIS_DATA}/specials.json", 30)}
 
 # Display names for Coriolis's blueprint modifiers
 EFFECTS:dict = {'ammo': 'Ammo Maximum', 'angle': 'Scan Angle', 'boot': 'Boot Time', 'brokenregen': 'Broken Regen Rate',
@@ -276,7 +276,7 @@ lbls:dict = {
     "blueprint": "Blueprint",
     "grade": "Grade",
     "effect": "Experimental",
-    "engineers": "Engineers",
+    "engineers": "Possible Engineers",
     "pre_engineered": "Pre-engineered",
     "materials": "Materials",
     "cost_unknown": "Cost unknown",

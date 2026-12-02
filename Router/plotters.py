@@ -18,7 +18,7 @@ from .constants import (lbls, btns, tts, errs, SPANSH_ENGINEER_ROUTE, SPANSH_ROU
 from .context import Context
 from .route import Route
 from .ship import Ship
-from .engineering import Catalogue, PlanWindow, short
+from .engineering import Catalogue, PlanWindow, short_mats
 from threading import Thread
 
 WIDTH3:int = 9
@@ -484,9 +484,11 @@ class LocalPlotter(Plotter):
                        'cargo': int(cargo) if re.match(r"^\d+$", cargo) else 0,
                        'reserve_size': int(round(float(reserve), 0)) if re.match(r"^\d+(\.\d+)?$", reserve) else 0}
 
-        # The ship you're in only has its live fuel where you are now; another ship's saved fuel is where it's parked
-        known:bool = ship.id != Context.router.ship_id or params['from'].casefold() == Context.router.system.casefold()
-        params['fuel'] = min(ship.fuel, ship.tank_size) if known and ship.fuel is not None else ship.tank_size
+        params['fuel'] = ship.tank_size
+        # Use live fuel if we reliably know it.
+        if ship.id == Context.router.ship_id and Context.router.system and \
+           params['from'].casefold() == Context.router.system.casefold() and ship.fuel:
+            params['fuel'] = ship.fuel
 
         for ac, v in ((self.src_ac, params['from']), (self.dest_ac, params['to'])):
             if not v: ac.set_error_style()
@@ -556,11 +558,11 @@ class EngineerPlotter(Plotter):
             self.summary['text'] = ''
             return
 
-        plan:list = Context.router.plans.get(ship.id, [])
+        plan:list = ship.plan
         allowed:set = set(self._allowed(cat))
         n:int = len(cat.request(ship, plan, allowed))
         need, unknown = cat.total(ship, plan, allowed)
-        status:str = lbls['plan_short'] if short(need) else '' if unknown else lbls['plan_ready']
+        status:str = lbls['plan_short'] if short_mats(need) else '' if unknown else lbls['plan_ready']
         self.summary['text'] = lbls['plan_count'].format(n=n) + status if n else ''
 
     @catch_exceptions
@@ -610,7 +612,7 @@ class EngineerPlotter(Plotter):
         if not allowed:
             Context.ui.show_error(errs['no_engineers'])
             return
-        blueprints:list = cat.request(ship, Context.router.plans.get(ship.id, []), set(allowed))
+        blueprints:list = cat.request(ship, ship.plan, set(allowed))
         if not blueprints:
             Context.ui.show_error(errs['no_plan'])
             return

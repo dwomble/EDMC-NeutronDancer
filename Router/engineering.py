@@ -22,13 +22,13 @@ from .ship import Ship
 NONE:str = ''
 GROUPS:tuple = ('hardpoint', 'utility', 'core', 'optional')  # outfitting's order, as lbls keys
 
-def short(need:dict) -> dict:
+def short_mats(need:dict) -> dict:
     """ The needed materials you hold too few of, with how many you have. """
     have:dict = {n: Context.router.materials.get(MATERIALS.get(n, re.sub(r'[^a-z0-9]', '', n.lower())), 0) for n in need}
     return {n: h for n, h in have.items() if h < need[n]}
 
 
-def trim(module:str, name:str) -> str:
+def trim_name(module:str, name:str) -> str:
     """ A blueprint or effect name without the module's name or initials. """
     words:list = module.split()
     pats:list = [re.escape(module)] + ([''.join(w[0] for w in words)] if len(words) > 1 else [])
@@ -46,6 +46,17 @@ class Catalogue:
         self.grades:dict = {k.lower(): b['grades'] for k, b in blueprints.items()}
         self.specials:dict = specials
 
+        # Manual modifications to Coriolis data
+        # Spansh lists weapon blueprints and experimentals under Life Support, but only hardpoints take them
+        for m in self.mods.values():
+            if any(i.startswith('hpt_') for i in m['items']): continue
+            m['blueprints'] = {k: v for k, v in m['blueprints'].items() if not k.startswith('weapon_')}
+            m['effects'] = {k: v for k, v in m['effects'].items() if not k.startswith('special_weapon_')}
+
+        # Spansh offers these weapons experimentals that the game has none of
+        for t in ('AXMissileRack', 'AbrasionBlaster', 'MiningLance', 'MiningLaser'):
+            if t in self.mods: self.mods[t]['effects'] = {}
+
     def kind(self, item:str) -> str|None:
         """ The module type of a journal item name, if it can be engineered. """
         return self.types.get(item.lower())
@@ -59,7 +70,7 @@ class Catalogue:
 
     def name(self, kind:str, part:str, key:str|None) -> str:
         """ Display name for a blueprint or effect key. """
-        return trim(self.mods[kind]['name'], self.mods[kind][part][key]['name']) if key else NONE
+        return trim_name(self.mods[kind]['name'], self.mods[kind][part][key]['name']) if key else NONE
 
     def region(self, region:str) -> list:
         """ Names of the engineers in a region, or everywhere for an empty region. """
@@ -93,7 +104,7 @@ class Catalogue:
             Debug.logger.warning("Engineering catalogue not found at %s", file)
             cls.fetch()
         if not file.exists(): return None
-        names:tuple = ('coriolis_blueprints.json', 'coriolis_specials.json')
+        names:tuple = ('blueprints.json', 'specials.json')
         extra:list = [json.loads(p.read_text()) if (p := cls.path(n)).exists() else {} for n in names]
         return cls(json.loads(file.read_text())['values'], *extra)
 
@@ -154,10 +165,16 @@ class Catalogue:
         for p in plan:
             c:dict|None = now.get(p['slot'])
             if c is None or c['item'] != p['item'] or c['fixed'] or not self.offered(c['kind'], allowed): continue
-            cost:dict|None = self.cost((c['blueprint'], c['grade'], c['effect']), (p['blueprint'], p['grade'], p['effect']))
+            cost:dict|None = self.cost((c['blueprint'], c['grade'], c['effect']), self.planned(c['kind'], p))
             if cost is None: unknown += 1
             for m, n in (cost or {}).items(): need[m] = need.get(m, 0) + n
         return need, unknown
+
+    def planned(self, kind:str, p:dict) -> tuple:
+        """ A saved plan entry's (blueprint, grade, effect), without choices the catalogue doesn't offer the module type. """
+        mod:dict = self.mods[kind]
+        bp:str|None = p['blueprint'] if p['blueprint'] in mod['blueprints'] else None
+        return (bp, p['grade'] if bp else 0, p['effect'] if bp and p['effect'] in mod['effects'] else None)
 
     def request(self, ship:Ship, plan:list, allowed:set) -> list:
         """ Spansh's blueprint entries for the plan's changes that the allowed engineers can make. """
@@ -165,15 +182,17 @@ class Catalogue:
         out:list = []
         for p in plan:
             c:dict|None = now.get(p['slot'])
-            if c is None or c['item'] != p['item'] or c['fixed'] or not p['blueprint'] or not self.offered(c['kind'], allowed): continue
+            if c is None or c['item'] != p['item'] or c['fixed'] or not self.offered(c['kind'], allowed): continue
+            bp, grade, fx = self.planned(c['kind'], p)
+            if not bp: continue
 
             # A new blueprint clears the old effect, so it has to be applied again
-            done:bool = c['blueprint'] == p['blueprint'] and c['grade'] >= p['grade']
-            effect:bool = bool(p['effect']) and (p['effect'] != c['effect'] or c['blueprint'] != p['blueprint'])
+            done:bool = c['blueprint'] == bp and c['grade'] >= grade
+            effect:bool = bool(fx) and (fx != c['effect'] or c['blueprint'] != bp)
             if done and not effect: continue
 
-            e:dict = {'item': p['item'], 'blueprint': p['blueprint'], 'grade': p['grade']}
-            if effect: e['effect'] = p['effect']
+            e:dict = {'item': p['item'], 'blueprint': bp, 'grade': grade}
+            if effect: e['effect'] = fx
             if done: e['blueprint_done'] = True
             out.append(e)
         return out
@@ -191,8 +210,8 @@ class PlanWindow:
         self.mods:dict = {m['slot']: m for m in mods if m['fixed'] or cat.offered(m['kind'], allowed)}
 
         # Each module's planned (blueprint, grade, effect): its saved plan if still fitted, else what it has
-        saved:dict = {p['slot']: p for p in Context.router.plans.get(ship.id, [])}
-        self.plan:dict = {s: (p['blueprint'], p['grade'], p['effect']) if (p := saved.get(s)) and p['item'] == m['item'] and not m['fixed']
+        saved:dict = {p['slot']: p for p in ship.plan}
+        self.plan:dict = {s: cat.planned(m['kind'], p) if (p := saved.get(s)) and p['item'] == m['item'] and not m['fixed']
                           else (m['blueprint'], m['grade'], m['effect']) for s, m in self.mods.items()}
         self.slot:str|None = None
         self.loading:bool = False
@@ -284,7 +303,7 @@ class PlanWindow:
         planned:tuple = ('', '', '') if self.plan[slot] == now else self._cells(m['kind'], *self.plan[slot])
         if m['fixed']: planned = (lbls['pre_engineered'], '', '')
         need:dict|None = {} if m['fixed'] else self.cat.cost(now, self.plan[slot])
-        mats:str = '?' if need is None else '' if not need else '✗' if short(need) else '✓'
+        mats:str = '?' if need is None else '' if not need else '✗' if short_mats(need) else '✓'
         return (lbls[GROUPS[m['group']]], self.cat.mods[m['kind']]['name'], *cells, *planned, mats)
 
 
@@ -388,7 +407,7 @@ class PlanWindow:
             self.mats[1]['text'] = ''
             return
 
-        lacking:dict = short(need)
+        lacking:dict = short_mats(need)
         lines:list = [f"{n} {name}" + (f" ({lbls['have'].format(n=lacking[name])})" if name in lacking else '')
                       for name, n in sorted(need.items())]
         if unknown: lines.append(lbls['unknown_count'].format(n=unknown))
@@ -429,8 +448,12 @@ class PlanWindow:
     @catch_exceptions
     def close(self) -> None:
         """ Save the plan for the ship, keeping plans for modules hidden by the region, then close. """
-        hidden:list = [p for p in Context.router.plans.get(self.ship.id, []) if p['slot'] not in self.mods]
-        Context.router.plans[self.ship.id] = hidden + self._entries()
+        self.ship.plan = [p for p in self.ship.plan if p['slot'] not in self.mods] + self._entries()
+        Context.router.save_ship(self.ship)
+
+        # The router keeps its own copies of the current and menu ships, which route.json saves
+        for copy in (Context.router.ship, Context.router.menu_ship):
+            if copy and copy.id == self.ship.id: copy.plan = self.ship.plan
         Context.router.window_geometries['plan'] = self.window.winfo_geometry()
         Context.router.save()
         self.window.destroy()

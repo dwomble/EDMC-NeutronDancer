@@ -1,5 +1,11 @@
 # EDMC-NeutronDancer Changelog
 
+## Unreleased
+
+### New Features
+
+* Neutron Plotter: button beside the source system's **+** fills the source field with your current in-game location
+
 ## v4.0.0 2026-12-04
 
 ### New Features

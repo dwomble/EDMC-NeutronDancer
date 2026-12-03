@@ -31,7 +31,7 @@ sys.path.insert(0, str(plugin_dir))
 
 from harness import TestHarness
 from Router.route_window import RouteWindow
-from Router.constants import SPANSH_ROUTE, NAME, lbls
+from Router.constants import SPANSH_ROUTE, NAME, lbls, errs
 from Router.route import Route
 from Router.ship import Ship
 from Router.plotters import PLOTTER_SPECS, _boxel_coords, _boxel_exists, _boxel_prefix
@@ -1527,6 +1527,42 @@ class TestPlotMethods:
 
         _, params = _plot(harness, plotter)
         assert params['via'] == ['Deciat']
+
+    def test_neutron_plotter_use_current_system(self, harness:TestHarness) -> None:
+        """The ⊙ button fills Source with the current game location and keeps layout when via hops are added."""
+        ui = harness.plugin.ui
+        plotter = ui.plotters['Neutron']
+        neutron_fr = ui.plot_frames['Neutron']
+        source = neutron_fr.nametowidget("source_ac")
+        btn = neutron_fr.nametowidget("use_current_btn")
+
+        harness.plugin.router.system = ''
+        btn.invoke()
+        assert ui.error_lbl['text'] == errs['no_current_system']
+        # An unknown location must not blank a value the user already entered
+        source.set_text("Deciat", False)
+        harness.plugin.router.system = ''
+        btn.invoke()
+        assert source.get() == "Deciat"
+
+        harness.plugin.router.system = 'Sol'
+        btn.invoke()
+        assert source.get() == 'Sol'
+        assert ui.plot_frames['Galaxy'].nametowidget("source_ac").get() == 'Sol'
+
+        plotter._add_hop_row(-1)
+        plotter.hop_rows[0]['ac'].set_text("Shinrarta Dezhra", False)
+        assert source.get() == 'Sol'
+        assert len(plotter.hop_rows) == 1
+        # The button is on the source row, so rebuilding via hops must not remove it
+        assert neutron_fr.nametowidget("use_current_btn") is not None
+
+        # Other plotters without this control (e.g. Galaxy) must stay unchanged
+        try:
+            ui.plot_frames['Galaxy'].nametowidget("use_current_btn")
+            raise AssertionError("Galaxy plotter should not have a current-location button")
+        except KeyError:
+            pass
 
     def test_galaxy_plotter_calls_plot_route(self, harness:TestHarness) -> None:
         """Regression: GalaxyPlotter.plot() must actually invoke Context.router.plot_route()."""

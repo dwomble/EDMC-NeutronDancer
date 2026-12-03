@@ -91,6 +91,7 @@ This is the simple Spansh neutron route plotter that supports multiple waypoints
 - *Supercharge Multiplier* is the effect of Neutron boosting. For ships with the MkII FSD it is 6x for others 4x. This will also be pre-filled for your current ship.
 
 - Click the **+** beside the source system to force the route through specific systems along the way. Each added system gets its own **-** (remove) and **+** (add another below).
+- Click the **⊙** (to the right of **+**, above a via-point's **-**) to fill the source with your current location in Elite Dangerous. The current system is also the first item on the source field's right-click menu.
 
 
 ## Indestinate's (IndyHost) Neutron Plotter

@@ -1,5 +1,7 @@
 # Guide to Navl's Neutron Dancer [v{version}](https://github.com/dwomble/EDMC-NeutronDancer/)
 
+## Route Plotting
+
 There are numerous route plotting options.
 
 1. Safety Dancer
@@ -16,6 +18,12 @@ There are numerous route plotting options.
 
 You can switch between them with the **Route** dropdown at the top of the plotter frame.
 
+Different route types require different information and fields are not labelled however:
+
+* Entry elements have a mouseover tooltip with details of what is required and a placeholder prompt.
+* System entry fields have a right mouseclick context menu that lists recent systems, including your current system.
+* System and station entry fields offer autocompletion. If a system doesn't autocomplete it may not be known to Spansh.
+* Ship jump range has a right mouse context menu to fill in the jump range of a known ship.
 
 ## Safety Dancer
 
@@ -82,15 +90,16 @@ If you don't select *exclude secondary stars* it's presumed you'll select this o
 
 ## Neutron Plotter
 
-This is the simple Spansh neutron route plotter that supports multiple waypoints. Enter your source and destination systems, ship range, routing efficiency, and neutron jump multiplier. A recently used list of ships and systems is available from a right click menu to simplify entry.
+This is the simple Spansh neutron route plotter that supports multiple waypoints. Enter a source system and optionally add stops with the **+** beside it. Each added stop gets its own **-** (remove) and **+** (insert another below). Enter your destination system, ship range, routing efficiency, and neutron jump multiplier, then click **Calculate**.
+
+The range and jump multiplier have a context menu with a list of recently used ships that will fill in the range and multiplier for that ship.
+
 
 ![Neutron Plotter](https://github.com/user-attachments/assets/fdc5f3f6-a904-476a-a6c6-1b7b8364ccd2)
 
 - *Routing Efficiency* is the route directness. Increase this to reduce how far off the direct route the system will plot to get to a neutron star (An efficiency of 100 will not deviate from the direct route in order to plot from A to B and will most likely break down the journey into 20000 LY blocks).
 
 - *Supercharge Multiplier* is the effect of Neutron boosting. For ships with the MkII FSD it is 6x for others 4x. This will also be pre-filled for your current ship.
-
-- Click the **+** beside the source system to force the route through specific systems along the way. Each added system gets its own **-** (remove) and **+** (add another below).
 
 
 ## Indestinate's (IndyHost) Neutron Plotter
@@ -105,7 +114,7 @@ This is an alternative Neutron Plotter written by **Indestinate** and hosted at 
 
 - *Supercharge Multiplier* is the effect of Neutron or White Dwarf boosting. For Neutron stars the range incresae is 6x or 4x depending on whether the ship has a MkII FSD. For White Dwarfs the multiplier is 3x or 2x. This will also be pre-filled for your current ship.
 
-**Note**: This router uses a copy of the Spansh data. Due to update lag some stars accessible vis Spansh may not be in this router.
+**Note**: This router uses a copy of the Spansh data. Due to update lag some stars accessible in Spansh may not be in this router.
 
 
 ## Road to Riches and Expressway to Exomastery
@@ -121,11 +130,11 @@ Common options:
 
 They differ only in what they're actually looking for:
 
-- Road to Riches looks for any valuable body along the way. *Use Mapping Value* ranks bodies by their DSS (Detailed Surface Scanner) mapping value rather than their FSS (Full Spectrum Scanner) scan value — select this if you intend to map every body rather than just scan it.
+- Road to Riches looks for any valuable body along the way. *Use Mapping Value* ranks bodies by their DSS (Detailed Surface Scanner) mapping value rather than their FSS (Full Spectrum Scanner) scan value. Select this if you intend to map every body rather than just scan it.
 
-- Expressway to Exomastery looks for systems with valuable biological (exobiology) signals instead of body scan value. The *Minimum Landmark (Species) Value* slider filters out finds below that threshold, in millions of credits — raise it to skip low-value species and focus only on the most lucrative signals.
+- Expressway to Exomastery looks for systems with valuable biological (exobiology) signals instead of body scan value. The *Minimum Landmark (Species) Value* slider filters out finds below that threshold, in millions of credits. Raise it to skip low-value species and focus only on the most lucrative signals.
 
-Both avoid populated systems, so they don't work well close to the bubble — increase your search radius if a route can't be found.
+Both avoid populated systems, so they don't work well close to the bubble. Increase your search radius if a route can't be found.
 
 ### Tips
 
@@ -134,7 +143,7 @@ Both avoid populated systems, so they don't work well close to the bubble — in
 
 ## Trade Planner
 
-Plans a closed loop of trade hops starting and ending at a single **Source Station** (start typing to search — this is the one route type that starts from a station rather than just a system). Set your **Start Capital** and **Max Cargo** capacity, then cap the search with **Max Hops** (trade legs in the loop), **Max Dist** (jump distance per hop), **Max Arrival** (how far a station can be from its system's arrival point), and **Max Age** (ignore market prices older than this many days — leave blank for no limit).
+Plans a closed loop of trade hops starting and ending at a single **Source Station**. Start typing to search, this is the one route type that starts from a station rather than just a system. Set your **Start Capital** and **Max Cargo** capacity, then cap the search with **Max Hops** (trade legs in the loop), **Max Dist** (jump distance per hop), **Max Arrival** (how far a station can be from its system's arrival point), and **Max Age** (ignore market prices older than this many days, leave blank for no limit).
 
 ![Trade Planner](https://github.com/user-attachments/assets/d99e0ae4-bbc9-444b-859a-6997fdf8a604)
 
@@ -149,7 +158,7 @@ Options:
 
 ## Tourist Route
 
-Enter a source system and add stops with the **+** beside it — each stop gets its own **-** (remove) and **+** (insert another below), just like the Neutron Plotter's via-points. Optionally set a **Final Destination** to end the tour somewhere other than back at the source. Set your ship's jump range and click **Calculate**.
+Enter a source system and add stops with the **+** beside it. Each added stop gets its own **-** (remove) and **+** (insert another below), just like the Neutron Plotter's via-points. Optionally set a **Final Destination** to end the tour somewhere other than back at the source. Set your ship's jump range and click **Calculate**.
 
 ![Tourist Route](https://github.com/user-attachments/assets/1d1953fa-2030-4dad-8439-8c752f1979c3)
 
@@ -197,7 +206,7 @@ Click **Export** and choose or enter a file to save the route in. Including the 
 
 ## Following Routes
 
-Once a route is plotted, the next waypoint is shown on the button between the **◄**/**►** navigation buttons — click it to copy that waypoint to your clipboard. In Elite Dangerous bring up the Galaxy Map and paste in the waypoint. If you're using the Neutron Plotter click **Plot route**. If using the Galaxy Plotter click **Target System**. If it's too far then use **Plot route**.
+Once a route is plotted, the next waypoint is shown on the button between the **◄**/**►** navigation buttons, click it to copy that waypoint to your clipboard. In Elite Dangerous bring up the Galaxy Map and paste in the waypoint. If you're using the Neutron Plotter click **Plot route**. If using the Galaxy Plotter click **Target System**. If it's too far then use **Plot route**.
 
 If for some reason your clipboard is empty or contains other stuff that you copied yourself, click the waypoint button again. If it doesn't help you may be running Linux and should follow the [Linux Clipboard](https://github.com/dwomble/EDMC-NeutronDancer/tree/develop#linux-clipboard) instructions.
 
@@ -239,7 +248,7 @@ The *Default* frame can optionally display a progress bar and a customizable for
 - `{rs}` A ready-made "Refuel in N jumps" message (blank if no refuel stop is coming up)
 - `{st}` Star type indicating if the next star is a refuel location or a neutron star
 
-This customizable format only applies to Neutron/Galaxy-type routes (and refuel-aware CSV imports). For Trade, Road to Riches/Exobiology, Tourist, and Fleet Carrier routes — which have no refuel/neutron concept — the *Default* frame instead shows the same per-route detail as the waypoint tooltip (station/commodity/profit, body/scan value, and so on).
+This customizable format only applies to Neutron/Galaxy-type routes (and refuel-aware CSV imports). For Trade, Road to Riches/Exobiology, Tourist, and Fleet Carrier routes (which have no refuel/neutron concept) the *Default* frame instead shows the same per-route detail as the waypoint tooltip (station/commodity/profit, body/scan value, and so on).
 
 
 ## Chat Commands

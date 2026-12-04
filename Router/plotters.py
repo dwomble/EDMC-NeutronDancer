@@ -8,6 +8,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 import re
 import tkinter as tk
+from theme import theme # type: ignore
 
 from .utils import th
 from .utils.debug import Debug, catch_exceptions
@@ -118,6 +119,11 @@ class Plotter(ABC):
         """ Rebuild the system menus, which go stale as the current system and history change """
         if self.src_ac: self.src_ac.set_menu(self._sys_menu('src'))
         if self.dest_ac: self.dest_ac.set_menu(self._sys_menu('dest'))
+        for hop in self.hop_rows: self._set_hop_menu(hop['ac'])
+
+    def _set_hop_menu(self, ac:th.Autocompleter) -> None:
+        """ The destination menu's systems, filling this hop's own entry """
+        ac.set_menu({s: [Context.ui.set_entry, ac] for s in self._sys_menu('dest')})
 
     def _create_source(self, parent:th.Frame, row:int, col:int, add_cmd=None) -> None:
         """Create source system autocompleter widget."""
@@ -177,7 +183,11 @@ class Plotter(ABC):
                                                           initial=value, pady=2,
                                                           remove_cmd=lambda: self._remove_hop_row(index),
                                                           add_cmd=lambda: self._add_hop_row(index))
+        self._set_hop_menu(ac)
         row_fr.grid(row=row, column=0, sticky=tk.W)
+
+        # Rows rebuilt after EDMC applied the theme are only registered, not coloured
+        theme.update(row_fr)
         return {'frame': row_fr, 'ac': ac}
 
     def _rebuild_hop_rows(self, values:list[str]) -> None:

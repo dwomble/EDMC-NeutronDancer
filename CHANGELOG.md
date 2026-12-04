@@ -26,6 +26,7 @@
 
 * Stopped duplicate entries and placeholders from appearing in dropdown menus
 * Fixed a route cancelation timing bug
+* FIxed a small theme issue with the Neutron Plotter's "via" rows
 
 ## v3.0.0 2026-11-09
 

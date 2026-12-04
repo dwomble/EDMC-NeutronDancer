@@ -64,6 +64,12 @@ class Base:
         theme.register(obj)
         if alt is not None:
             theme.register(alt)
+            # EDMC's theme.apply() regrids every pair it holds, and raises on destroyed widgets
+            obj.bind('<Destroy>', self._unpair, add='+')
+
+    def _unpair(self, event:tk.Event) -> None:
+        """ Drop this widget's pairs from EDMC's theme """
+        theme.widgets_pair[:] = [p for p in theme.widgets_pair if p[0][0] is not self.obj]
 
     def grid(self, *args, **kw) -> Any:
         """ theme.register_alternate() needs grid options, so we intercept grid() calls to register them.

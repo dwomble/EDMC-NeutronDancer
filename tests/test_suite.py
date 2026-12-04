@@ -62,6 +62,14 @@ def _plot(harness:TestHarness, plotter) -> tuple:
     if PLOTTER_SPECS[router.last_plot].url not in {c['url'] for c in mock_requests.calls[before:]}: return '', {}
     return router.last_plot, router.route_params[router.last_plot]
 
+def _has_widget(frame, name:str) -> bool:
+    """ True if nametowidget() finds a descendant named `name`. """
+    try:
+        frame.nametowidget(name)
+        return True
+    except KeyError:
+        return False
+
 def _queue_notices(text:str) -> None:
     mock_requests.queue_response("get", mock_requests.MockResponse(status_code=200, content=text))
 
@@ -1557,12 +1565,26 @@ class TestPlotMethods:
         # The button is on the source row, so rebuilding via hops must not remove it
         assert neutron_fr.nametowidget("use_current_btn") is not None
 
-        # Other plotters without this control (e.g. Galaxy) must stay unchanged
-        try:
-            ui.plot_frames['Galaxy'].nametowidget("use_current_btn")
-            raise AssertionError("Galaxy plotter should not have a current-location button")
-        except KeyError:
-            pass
+    def test_all_source_plotters_have_use_current_button(self, harness:TestHarness) -> None:
+        """Every plotter with a source system field gets the ⊙ button; Trade and Boxel do not."""
+        ui = harness.plugin.ui
+        source_plotters = [name for name, fr in ui.plot_frames.items()
+                           if _has_widget(fr, "source_ac")]
+        assert source_plotters, "expected at least one plotter with a source_ac field"
+        for name in source_plotters:
+            btn = ui.plot_frames[name].nametowidget("use_current_btn")
+            assert btn is not None, f"{name} is missing the current-location button"
+
+        for name in ('Trade', 'Boxel'):
+            assert name in ui.plot_frames
+            assert not _has_widget(ui.plot_frames[name], "source_ac")
+            assert not _has_widget(ui.plot_frames[name], "use_current_btn")
+
+        # The button on a non-Neutron plotter also fills every source field
+        harness.plugin.router.system = 'Sol'
+        ui.plot_frames['Galaxy'].nametowidget("use_current_btn").invoke()
+        for name in source_plotters:
+            assert ui.plot_frames[name].nametowidget("source_ac").get() == 'Sol'
 
     def test_galaxy_plotter_calls_plot_route(self, harness:TestHarness) -> None:
         """Regression: GalaxyPlotter.plot() must actually invoke Context.router.plot_route()."""

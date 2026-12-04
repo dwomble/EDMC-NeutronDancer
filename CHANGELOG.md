@@ -4,7 +4,7 @@
 
 ### New Features
 
-* Neutron Plotter: button beside the source system's **+** fills the source field with your current in-game location
+* Source system fields have a **⊙** button that fills the field with your current in-game location (all plotters that have a source system; not Trade or Boxel)
 
 ## v4.0.0 2026-12-04
 

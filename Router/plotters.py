@@ -100,13 +100,14 @@ class Plotter(ABC):
             th.Tooltip(rb, tts['remove_hop'])
             rb.grid(row=row, column=col+4, padx=2, pady=2)
 
-        # Current-location button sits in the same column as "-", so it lands above
-        # the first via-row's "-" without shifting the "+" or hop-row layout.
+        # Current-location button: immediately after the field, or after "+" when a
+        # hop-add button is present (so it sits above a via-row's "-").
         if current_cmd is not None and remove_cmd is None:
+            cur_col:int = col+4 if add_cmd is not None else col+3
             cur_btn:th.Button = th.Button(parent, text=lbls['use_current'], width=2,
                                           command=current_cmd, name="use_current_btn")
             th.Tooltip(cur_btn, tts['use_current'])
-            cur_btn.grid(row=row, column=col+4, padx=2, pady=2)
+            cur_btn.grid(row=row, column=cur_col, padx=2, pady=2)
 
         if add_cmd is remove_cmd is current_cmd is None: # blank space to maintain alignment
             sp:th.Frame = th.Frame(parent, width=spwidth, height=1)
@@ -127,8 +128,9 @@ class Plotter(ABC):
         if self.src_ac: self.src_ac.set_menu(self._sys_menu('src'))
         if self.dest_ac: self.dest_ac.set_menu(self._sys_menu('dest'))
 
-    def _create_source(self, parent:th.Frame, row:int, col:int, add_cmd=None, current_cmd=None) -> None:
-        """Create source system autocompleter widget."""
+    def _create_source(self, parent:th.Frame, row:int, col:int, add_cmd=None, use_current:bool = True) -> None:
+        """Create source system autocompleter widget, with a current-location button by default."""
+        current_cmd = self._use_current_system if use_current else None
         self.src_ac = self._create_system_entry(parent, row, col, lbls["source_system"], tts["source_system"],
                                                 name="source_ac", menu=self._sys_menu('src'), initial=Context.router.src,
                                                 add_cmd=add_cmd, current_cmd=current_cmd)
@@ -292,8 +294,7 @@ class NeutronPlotter(Plotter):
         # columns on shared rows.
         row += 1; col = 0
         route_fr:th.Frame = th.Frame(plot_fr)
-        self._create_source(route_fr, 0, 0, add_cmd=lambda: self._add_hop_row(-1),
-                            current_cmd=self._use_current_system)
+        self._create_source(route_fr, 0, 0, add_cmd=lambda: self._add_hop_row(-1))
 
         self.hop_label = lbls['via_system']; self.hop_tooltip = tts['via_system']
         self.hops_frame = th.Frame(route_fr)
@@ -660,7 +661,7 @@ class GalaxyPlotter(Plotter):
         # First row: source and options
         row += 1; col = 0
         self._create_source(plot_fr, row, col)
-        col += 3
+        col += 4  # source spans 0-2, ⊙ button is in column 3
 
         self._create_options(plot_fr, row, col, self.options, params)
 

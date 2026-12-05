@@ -8,7 +8,9 @@
 [![GitHub Latest Version](https://img.shields.io/github/v/release/dwomble/EDMC-NeutronDancer)](https://github.com/dwomble/EDMC-NeutronDancer/releases/latest)
 [![Github All Releases](https://img.shields.io/github/downloads/dwomble/EDMC-NeutronDancer/total.svg)](https://github.com/dwomble/EDMC-NeutronDancer/releases/latest)
 
-Neutron Dancer makes neutron jumping easier by letting you plot any of a variety of [Spansh](https://www.spansh.co.uk/plotter) (and some non-Spansh) routes, including the Galaxy route, directly from within [EDMC](https://github.com/EDCD/EDMarketConnector); tracking progress along the route; and copying the next waypoint into your clipboard with a single click. It also directly supports most of the other Spansh routes and can work for almost any route by importing a CSV of the jumps.
+Neutron Dancer makes [Spansh's](https://www.spansh.co.uk/plotter) Galaxy Plotter, the most capable route planner around and one few other tools support, quick and easy to use directly from [EDMC](https://github.com/EDCD/EDMarketConnector). It plots with your current ship's build without any exporting, copying or pasting, and supports the new Beam algorithm. It also supports most other Spansh routes, IndyHost's neutron plotter, and almost any route imported from a CSV. It tracks your progress and puts each next waypoint in your clipboard, all in a clean, theme-safe panel that collapses when not in use and that can be reordered among your plugins.
+
+Version 4 adds two more firsts: Safety Dancer, a fast neutron plotter that runs entirely on your own PC from cached Spansh galaxy data, and a per-ship engineering planner. The planner shows each upgrade's effects and material cost against what you're carrying, then plots a Spansh Engineer route through the engineers you've unlocked.
 
 ![Route View](https://github.com/user-attachments/assets/fafd8ae6-4fc1-49e2-9afd-707c7a394984)
 
@@ -52,7 +54,7 @@ By default Neutron Dancer starts in a minimized mode in order to be as unobtrusi
 
 Neutron Dancer supports direct route creation for:
 
-1. Safety Dance - a fast, local Neutron Plotter
+1. Safety Dancer - a fast, local Neutron Plotter
 1. The sophisticated Spansh Galaxy Plotter
 1. The simpler Spansh Neutron Plotter
 1. Indestinate's ([IndyHost](https://neutron.indyhost.org/)) Neutron Plotter

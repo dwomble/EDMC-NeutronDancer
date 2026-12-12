@@ -119,7 +119,7 @@ class UI():
         if not ready: return
 
         text:str = lbls['update_available'].format(v=str(Context.updater.update_version))
-        self.update = th.Label(self.frame, text=text, anchor=tk.NW, justify=tk.LEFT, foreground='blue', font=FONT, cursor='hand2')
+        self.update = th.Label(self.frame, text=text, anchor=tk.NW, justify=tk.LEFT, font=FONT, cursor='hand2')
         if Context.updater.releasenotes != "":
             th.Tooltip(self.update, markdown=tts["releasenotes"].format(c=Context.updater.releasenotes))
         self.update.bind("<Button-1>", partial(self.cancel_plugin_update))

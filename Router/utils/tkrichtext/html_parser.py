@@ -269,6 +269,7 @@ class HTMLTextParser(HTMLParser):
         super().__init__()
         # set list tabs
         self.cached_images = {}
+        self.link_color = "blue"
 
         self.DEFAULT_TEXT_FONT_FAMILY = get_existing_font(Defs.DEFAULT_TEXT_FONT_FAMILY)
         self.PREFORMATTED_FONT_FAMILY = get_existing_font(Defs.PREFORMATTED_FONT_FAMILY)
@@ -365,7 +366,7 @@ class HTMLTextParser(HTMLParser):
                 tag, WCfg.FOREGROUND, attrs[HTML.Attrs.STYLE][HTML.Style.COLOR]
             )
         elif tag == HTML.Tag.A and attrs[HTML.Attrs.HREF]:
-            self._stack_add(tag, WCfg.FOREGROUND, "blue")
+            self._stack_add(tag, WCfg.FOREGROUND, self.link_color)
         else:
             self._stack_add(tag, WCfg.FOREGROUND)
 
@@ -735,6 +736,7 @@ class HTMLTextParser(HTMLParser):
         # ------------------------------------------------------------------------------------------
         self._w = w
         self.stack = deepcopy(DEFAULT_STACK)
+        self.stack[WCfg.KEY][WCfg.FOREGROUND] = [("__DEFAULT__", self._w.cget("foreground"))]
         self.stack[WCfg.KEY][WCfg.BACKGROUND].append(
             ("__DEFAULT__", self._w.cget("background"))
         )

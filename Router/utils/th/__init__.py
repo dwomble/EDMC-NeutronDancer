@@ -212,17 +212,18 @@ class Text(tk.Text):
         theme.update(self)
 
 class _RichBgSync:
-    """ Re-renders set_html() output on bg change -- tags bake in the old bg otherwise. """
+    """ Re-renders set_html() output on a colour change, since tags bake in the old colours """
     _last_html:str|None = None
 
     def set_html(self, html:str, strip:bool = True) -> None:
         self._last_html = html
+        self.html_parser.link_color = getattr(theme, 'current', {}).get('highlight', 'blue') # type: ignore
         super().set_html(html, strip=strip) # type: ignore
 
     def configure(self, cnf=None, **kw) -> Any:
         result = super().configure(cnf, **kw) # type: ignore
-        changed_bg:bool = (isinstance(cnf, dict) and 'background' in cnf) or 'background' in kw
-        if changed_bg and self._last_html is not None:
+        keys:set = set(kw) | (set(cnf) if isinstance(cnf, dict) else set())
+        if keys & {'background', 'foreground'} and self._last_html is not None:
             self.set_html(self._last_html)
         return result
 

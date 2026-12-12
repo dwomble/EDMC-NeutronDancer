@@ -31,7 +31,7 @@ sys.path.insert(0, str(plugin_dir))
 
 from harness import TestHarness
 from Router.route_window import RouteWindow
-from Router.constants import SPANSH_ROUTE, NAME, lbls
+from Router.constants import SPANSH_ROUTE, NAME, lbls, errs
 from Router.route import Route
 from Router.ship import Ship
 from Router.plotters import PLOTTER_SPECS, _boxel_coords, _boxel_exists, _boxel_prefix
@@ -61,6 +61,14 @@ def _plot(harness:TestHarness, plotter) -> tuple:
     router = harness.plugin.router
     if PLOTTER_SPECS[router.last_plot].url not in {c['url'] for c in mock_requests.calls[before:]}: return '', {}
     return router.last_plot, router.route_params[router.last_plot]
+
+def _has_widget(frame, name:str) -> bool:
+    """ True if nametowidget() finds a descendant named `name`. """
+    try:
+        frame.nametowidget(name)
+        return True
+    except KeyError:
+        return False
 
 def _queue_notices(text:str) -> None:
     mock_requests.queue_response("get", mock_requests.MockResponse(status_code=200, content=text))
@@ -1527,6 +1535,56 @@ class TestPlotMethods:
 
         _, params = _plot(harness, plotter)
         assert params['via'] == ['Deciat']
+
+    def test_neutron_plotter_use_current_system(self, harness:TestHarness) -> None:
+        """The ⊙ button fills Source with the current game location and keeps layout when via hops are added."""
+        ui = harness.plugin.ui
+        plotter = ui.plotters['Neutron']
+        neutron_fr = ui.plot_frames['Neutron']
+        source = neutron_fr.nametowidget("source_ac")
+        btn = neutron_fr.nametowidget("use_current_btn")
+
+        harness.plugin.router.system = ''
+        btn.invoke()
+        assert ui.error_lbl['text'] == errs['no_current_system']
+        # An unknown location must not blank a value the user already entered
+        source.set_text("Deciat", False)
+        harness.plugin.router.system = ''
+        btn.invoke()
+        assert source.get() == "Deciat"
+
+        harness.plugin.router.system = 'Sol'
+        btn.invoke()
+        assert source.get() == 'Sol'
+        assert ui.plot_frames['Galaxy'].nametowidget("source_ac").get() == 'Sol'
+
+        plotter._add_hop_row(-1)
+        plotter.hop_rows[0]['ac'].set_text("Shinrarta Dezhra", False)
+        assert source.get() == 'Sol'
+        assert len(plotter.hop_rows) == 1
+        # The button is on the source row, so rebuilding via hops must not remove it
+        assert neutron_fr.nametowidget("use_current_btn") is not None
+
+    def test_all_source_plotters_have_use_current_button(self, harness:TestHarness) -> None:
+        """Every plotter with a source system field gets the ⊙ button; Trade and Boxel do not."""
+        ui = harness.plugin.ui
+        source_plotters = [name for name, fr in ui.plot_frames.items()
+                           if _has_widget(fr, "source_ac")]
+        assert source_plotters, "expected at least one plotter with a source_ac field"
+        for name in source_plotters:
+            btn = ui.plot_frames[name].nametowidget("use_current_btn")
+            assert btn is not None, f"{name} is missing the current-location button"
+
+        for name in ('Trade', 'Boxel'):
+            assert name in ui.plot_frames
+            assert not _has_widget(ui.plot_frames[name], "source_ac")
+            assert not _has_widget(ui.plot_frames[name], "use_current_btn")
+
+        # The button on a non-Neutron plotter also fills every source field
+        harness.plugin.router.system = 'Sol'
+        ui.plot_frames['Galaxy'].nametowidget("use_current_btn").invoke()
+        for name in source_plotters:
+            assert ui.plot_frames[name].nametowidget("source_ac").get() == 'Sol'
 
     def test_galaxy_plotter_calls_plot_route(self, harness:TestHarness) -> None:
         """Regression: GalaxyPlotter.plot() must actually invoke Context.router.plot_route()."""

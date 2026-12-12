@@ -1,6 +1,6 @@
 import os
 import tkinter as tk
-from tkinter import ttk, font
+from tkinter import font
 import tkinter.messagebox as confirmDialog
 from typing import TYPE_CHECKING
 from functools import partial
@@ -73,7 +73,7 @@ class UI():
         self.router:tk.StringVar = tk.StringVar()
         self.router.set('Galaxy Plotter')  # Set default value
 
-        self.progbar:ttk.Progressbar # Overall progress bar
+        self.progbar:th.Progressbar # Overall progress bar
 
         view_fr:th.Frame = th.Frame(self.frame)
         view_fr.grid(row=2, column=0, sticky=tk.NSEW)
@@ -403,8 +403,7 @@ class UI():
         self.bar_fr.grid_propagate(False)
         self.bar_fr.grid(row=0, column=0, pady=0, sticky=tk.EW)
 
-        self.progbar = ttk.Progressbar(self.bar_fr, orient=tk.HORIZONTAL, value=self._progress(), maximum=100, mode='determinate',
-                                       length=self.frwidth-3)
+        self.progbar = th.Progressbar(self.bar_fr, value=self._progress(), maximum=100, length=self.frwidth-3)
         self.progtt:th.Tooltip = th.Tooltip(self.progbar, text=tts["progress"])
         self.progbar.rowconfigure(0, weight=1)
         self.progbar.grid(row=0, column=0, pady=0, ipady=0, sticky=tk.EW)

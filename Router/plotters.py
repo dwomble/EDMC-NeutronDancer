@@ -75,7 +75,7 @@ class Plotter(ABC):
 
     def _create_system_entry(self, parent:th.Frame, row:int, col:int, label:str, tooltip:str, *,
                               name:str = '', menu:dict|None = None, initial:str = '',
-                              add_cmd=None, remove_cmd=None, pady:int = 5) -> th.Autocompleter:
+                              add_cmd=None, remove_cmd=None, current_cmd=None, pady:int = 5) -> th.Autocompleter:
         """ An autocompleter system entry widget """
         kw:dict = {'width': 30, 'func': Context.ui.query_systems}
         if menu:
@@ -101,7 +101,16 @@ class Plotter(ABC):
             th.Tooltip(rb, tts['remove_hop'])
             rb.grid(row=row, column=col+4, padx=2, pady=2)
 
-        if add_cmd is remove_cmd is None: # blank space to maintain alignment
+        # Current-location button: immediately after the field, or after "+" when a
+        # hop-add button is present (so it sits above a via-row's "-").
+        if current_cmd is not None and remove_cmd is None:
+            cur_col:int = col+4 if add_cmd is not None else col+3
+            cur_btn:th.Button = th.Button(parent, text=lbls['use_current'], width=2,
+                                          command=current_cmd, name="use_current_btn")
+            th.Tooltip(cur_btn, tts['use_current'])
+            cur_btn.grid(row=row, column=cur_col, padx=2, pady=2)
+
+        if add_cmd is remove_cmd is current_cmd is None: # blank space to maintain alignment
             sp:th.Frame = th.Frame(parent, width=spwidth, height=1)
             sp.grid_propagate(False)
             sp.grid(row=row, column=col+4, padx=2, pady=2)
@@ -125,10 +134,12 @@ class Plotter(ABC):
         """ The destination menu's systems, filling this hop's own entry """
         ac.set_menu({s: [Context.ui.set_entry, ac] for s in self._sys_menu('dest')})
 
-    def _create_source(self, parent:th.Frame, row:int, col:int, add_cmd=None) -> None:
-        """Create source system autocompleter widget."""
+    def _create_source(self, parent:th.Frame, row:int, col:int, add_cmd=None, use_current:bool = True) -> None:
+        """Create source system autocompleter widget, with a current-location button by default."""
+        current_cmd = self._use_current_system if use_current else None
         self.src_ac = self._create_system_entry(parent, row, col, lbls["source_system"], tts["source_system"],
-                                                name="source_ac", menu=self._sys_menu('src'), initial=Context.router.src, add_cmd=add_cmd)
+                                                name="source_ac", menu=self._sys_menu('src'), initial=Context.router.src,
+                                                add_cmd=add_cmd, current_cmd=current_cmd)
 
     def _create_dest(self, parent:th.Frame, row:int, col:int, placeholder:str = '') -> None:
         """Create destination system autocompleter widget."""
@@ -170,6 +181,15 @@ class Plotter(ABC):
 
     # Shared hop-list widget: a caller-placed "+" beside the source field starts the list
     # (_add_hop_row(-1)); each row then gets its own "-"/"+" to remove itself or insert below.
+
+    def _use_current_system(self) -> None:
+        """ Fill the source field with the commander's current system in Elite Dangerous. """
+        system:str = (Context.router.system or '').strip()
+        if not system:
+            Context.ui.show_error(errs['no_current_system'])
+            return
+        Context.ui.hide_error()
+        Context.ui._update_item("all", "source_ac", system)
 
     def _row_value(self, ac:th.Autocompleter) -> str:
         """ An empty Autocompleter's .get() returns its placeholder text, not "". Treat that as blank. """
@@ -651,7 +671,7 @@ class GalaxyPlotter(Plotter):
         # First row: source and options
         row += 1; col = 0
         self._create_source(plot_fr, row, col)
-        col += 3
+        col += 4  # source spans 0-2, ⊙ button is in column 3
 
         self._create_options(plot_fr, row, col, self.options, params)
 

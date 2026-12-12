@@ -22,6 +22,7 @@ Different route types require different information and fields are not labelled 
 
 * Entry elements have a mouseover tooltip with details of what is required and a placeholder prompt.
 * System entry fields have a right mouseclick context menu that lists recent systems, including your current system.
+* Source system fields have a **⊙** button that fills the field with your current location in Elite Dangerous.
 * System and station entry fields offer autocompletion. If a system doesn't autocomplete it may not be known to Spansh.
 * Ship jump range has a right mouse context menu to fill in the jump range of a known ship.
 

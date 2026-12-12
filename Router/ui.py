@@ -403,7 +403,7 @@ class UI():
         self.bar_fr.grid_propagate(False)
         self.bar_fr.grid(row=0, column=0, pady=0, sticky=tk.EW)
 
-        self.progbar = th.Progressbar(self.bar_fr, value=self._progress(), maximum=100, length=self.frwidth-3)
+        self.progbar = th.Progressbar(self.bar_fr, color='green3', value=self._progress(), maximum=100, length=self.frwidth-3, height=10)
         self.progtt:th.Tooltip = th.Tooltip(self.progbar, text=tts["progress"])
         self.progbar.rowconfigure(0, weight=1)
         self.progbar.grid(row=0, column=0, pady=0, ipady=0, sticky=tk.EW)

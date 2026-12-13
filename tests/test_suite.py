@@ -972,6 +972,59 @@ class TestOverlay:
         assert 'Gold' in detail_line
         assert 'PD jc=' not in detail_line  # customizable template must not be used here
 
+    def _alert(self, harness:TestHarness) -> str:
+        """ The text of the overlay's alert frame, '' when there is none """
+        msgs:dict = harness.plugin.overlay.msgs.get('Alert', {})
+        return next((m['text'] for m in msgs.values() if 'msgid' in m), '')
+
+    def test_neutron_alert_at_the_neutron_star(self, harness:TestHarness) -> None:
+        """ "Neutron Boost Here" shows at a neutron star of the route, not at the waypoint before it. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
+
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Bleae Thua RX-L d7-28"}) # not a neutron star, the next waypoint is
+        assert self._alert(harness) == ''
+
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Bleae Thua ZJ-I d9-101"})
+        assert self._alert(harness) == "Neutron Boost Here"
+
+    def test_neutron_alert_between_waypoints(self, harness:TestHarness) -> None:
+        """ The alert goes in the systems between two waypoints, and shows again at the next neutron star. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Bleae Thua ZJ-I d9-101"})
+        assert self._alert(harness) == "Neutron Boost Here"
+
+        # A system between two waypoints
+        harness.plugin.route.update_route(0, "Bleia Eohn AA-A h0")
+        harness.plugin.overlay.update_overlays()
+        assert self._alert(harness) == ''
+
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Bleia Eohn ZL-J d10-47"})
+        assert self._alert(harness) == "Neutron Boost Here"
+        assert harness.plugin.overlay.ovfrs['Alert'].visible == True
+
+    def test_no_neutron_alert_at_destination(self, harness:TestHarness) -> None:
+        """ A neutron star at the end of the route needs no boost. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Droju QU-V d3-48"})
+        assert self._alert(harness) == "Neutron Boost Here"
+
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Smojue DR-N d6-34"})
+        assert self._alert(harness) == ''
+
+    def test_refuel_alert_at_its_system(self, harness:TestHarness) -> None:
+        """ "Refuel Here" shows in the system to refuel at, and goes once we've left it. """
+        harness.plugin.route = Route(['System Name', 'Jumps', 'Refuel'], [['Sol', 0, False], ['Alpha Centauri', 1, True], ['Barnard\'s Star', 1, False]])
+        route = harness.plugin.route
+        overlay = harness.plugin.overlay
+
+        route.update_route(0, 'Alpha Centauri')
+        overlay.update_overlays()
+        assert self._alert(harness) == "Refuel Here"
+
+        route.update_route(0, 'Luhman 16')
+        overlay.update_overlays()
+        assert self._alert(harness) == ''
+
     def test_invalid_format(self, harness:TestHarness, monkeypatch) -> None:
         """Ensure update_overlays handles invalid progress_display format."""
 

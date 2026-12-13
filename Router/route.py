@@ -19,6 +19,7 @@ class Route:
         self.navroute:dict[str, dict] = navroute or {} # name -> SystemAddress/StarPos/StarClass
         self.type:str = type
         self.shipname:str = shipname
+        self.location:str = '' # The commander's system as last located on the route, to tell a waypoint from the systems between two
 
         self.sc:int|None = None # System column index
         self.nc:int|None = None # System / body column index
@@ -302,11 +303,29 @@ class Route:
 
 
     def is_neutron(self) -> bool:
-        """ Return whether we need to neutron boost at this waypoint """
+        """ Return whether the next waypoint is a neutron star """
         ind:int|None = self.colind('Neutron') or self.colind('Neutron Star')
 
         if ind == None or self.offset+1 >= len(self.route): return False
         return self.route[self.offset+1][ind] in TRUE
+
+
+    def at_waypoint(self) -> bool:
+        """ Whether the commander is in the current waypoint's system, not in one between two waypoints """
+        col:int|None = self.sc if self.sc is not None else self.nc
+        if col is None or self.offset < 0 or self.offset >= len(self.route) or not self.location: return False
+        return str(self.route[self.offset][col]).casefold() == self.location.casefold()
+
+
+    def boost_here(self) -> bool:
+        """
+        Whether to supercharge before leaving the system we're in. Every route flags the system boosted from: Spansh
+        flags neutron stars, Indy, EDGIS and the local router the system before each supercharged jump.
+        """
+        ind:int|None = self.colind('Neutron') or self.colind('Neutron Star')
+
+        if ind == None or self.offset+1 >= len(self.route) or not self.at_waypoint(): return False
+        return self.route[self.offset][ind] in TRUE
 
 
     def jumps_to_wp(self) -> int:
@@ -430,6 +449,7 @@ class Route:
         Step forwards or backwards through the route.
         If no direction is given pickup from wherever we are on the route
         """
+        if direction == 0: self.location = system # where the commander was last looked for
         if self.route == []: return -1
 
         if direction == 0: # Figure out if we're on the route

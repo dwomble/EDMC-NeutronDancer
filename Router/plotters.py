@@ -128,7 +128,8 @@ class Plotter(ABC):
     def _create_source(self, parent:th.Frame, row:int, col:int, add_cmd=None) -> None:
         """Create source system autocompleter widget."""
         self.src_ac = self._create_system_entry(parent, row, col, lbls["source_system"], tts["source_system"],
-                                                name="source_ac", menu=self._sys_menu('src'), initial=Context.router.src, add_cmd=add_cmd)
+                                                name="source_ac", menu=self._sys_menu('src'),
+                                                initial=Context.router.system or Context.router.src, add_cmd=add_cmd)
 
     def _create_dest(self, parent:th.Frame, row:int, col:int, placeholder:str = '') -> None:
         """Create destination system autocompleter widget."""

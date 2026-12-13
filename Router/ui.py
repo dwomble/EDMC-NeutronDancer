@@ -213,6 +213,10 @@ class UI():
                 self.sub_fr = self.plot_frames[which]
                 self.router.set(Context.router.route_types[which])
 
+                # Opening the plotters starts from the current system; switching between them keeps what was typed
+                if current not in self.plot_frames and Context.router.system:
+                    self._update_item("all", "source_ac", Context.router.system)
+
                 # Load the local indexes while the route is being entered, so the first plot doesn't wait for them
                 if which == 'Local' and Context.router.local is None:
                     Thread(target=Context.router.load_local, daemon=True, name="Neutron Dancer local index loader").start()
@@ -500,6 +504,19 @@ class UI():
         for p in self.plotters.values():
             if hasattr(p, 'shipvar') and p.shipvar.get() != ship_name: p.shipvar.set(ship_name)
         self.menu_callback('ship', ship_name)
+
+
+    def follow_system(self, old:str|None, new:str|None) -> None:
+        """ Move the source fields along with the commander, unless one holds a system they typed """
+        if not new: return
+        for fr in self.plot_frames.values():
+            try:
+                ac = fr.nametowidget("source_ac")
+            except KeyError: # This plotter has no source field (e.g. Trade starts from a station)
+                continue
+            text:str = ac.get().strip()
+            if text in ('', ac.placeholder) or text.casefold() == (old or '').casefold():
+                ac.set_text(new, False)
 
 
     def set_entry(self, which:th.Autocompleter|th.Placeholder|th.Spinbox|None, value:str) -> None:

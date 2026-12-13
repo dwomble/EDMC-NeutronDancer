@@ -2130,6 +2130,32 @@ class TestUIFunctions:
 
         assert ac.menu.entrycget(4, 'label') == 'Deciat'
 
+    def test_opening_plotters_prefills_current_system(self, harness:TestHarness) -> None:
+        """ Opening the plotters puts the current system in every source field; switching between them keeps a typed one. """
+        ui = harness.plugin.ui
+        harness.plugin.router.system = 'Apurui'
+        ui.show_frame('Neutron')
+        assert ui.get_item('Neutron', 'source_ac') == 'Apurui'
+        assert ui.get_item('Galaxy', 'source_ac') == 'Apurui'
+
+        ui.plot_frames['Neutron'].nametowidget('source_ac').set_text('Sol', False)
+        ui.show_frame('Galaxy')
+        assert ui.get_item('Galaxy', 'source_ac') == 'Sol'
+
+    def test_jump_moves_untouched_source(self, harness:TestHarness) -> None:
+        """ A jump moves a source field still on the previous system, but not one holding a system that was typed. """
+        ui = harness.plugin.ui
+        harness.fire_event({"timestamp": "2026-11-03T00:00:00Z", "event": "FSDJump", "StarSystem": "Apurui"})
+        ui.show_frame('Neutron')
+        assert ui.get_item('Neutron', 'source_ac') == 'Apurui'
+
+        harness.fire_event({"timestamp": "2026-11-03T00:01:00Z", "event": "FSDJump", "StarSystem": "Deciat"})
+        assert ui.get_item('Neutron', 'source_ac') == 'Deciat'
+
+        ui.plot_frames['Neutron'].nametowidget('source_ac').set_text('Sol', False)
+        harness.fire_event({"timestamp": "2026-11-03T00:02:00Z", "event": "FSDJump", "StarSystem": "Shinrarta Dezhra"})
+        assert ui.get_item('Neutron', 'source_ac') == 'Sol'
+
     def test_query_station_names(self, harness:TestHarness) -> None:
         """ Formats each typeahead result as "System / Station" for the combined input field. """
         ui = harness.plugin.ui

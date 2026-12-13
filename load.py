@@ -146,7 +146,9 @@ def journal_entry(cmdr:str, is_beta:bool, system:str, station:str, entry:dict, s
             Context.router.add_loadout(loadout)
 
     if system != Context.router.system:
+        previous:str|None = Context.router.system
         Context.router.system = system
+        Context.ui.follow_system(previous, system)
         for p in Context.ui.plotters.values(): p.refresh_menus()
 
     cargo:int = sum(state.get('Cargo', {}).values())

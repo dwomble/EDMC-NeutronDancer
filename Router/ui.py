@@ -20,7 +20,7 @@ from .utils.misc import singleton, hfplus, str_truncate, copy_to_clipboard
 from .utils.popup import PopupNotice
 from .utils.tkrichtext import RichScrolledText
 
-from .constants import NAME, SPANSH_SYSTEMS, INDY_SEARCH, SPANSH_STATIONS_NAME, SPANSH_SEARCH_SYSTEMS, ASSET_DIR, FONT, BOLD, lbls, btns, tts, errs
+from .constants import NAME, SPANSH_SYSTEMS, INDY_SEARCH, EDGIS_AUTOCOMPLETE,SPANSH_STATIONS_NAME, SPANSH_SEARCH_SYSTEMS, ASSET_DIR, FONT, BOLD, lbls, btns, tts, errs
 from .ship import Ship
 from .route_window import RouteWindow
 from .route import Route
@@ -671,6 +671,15 @@ class UI():
             results:requests.Response = Context.session.get(INDY_SEARCH, params={'q': inp.strip()},
                                                      headers={'User-Agent': Context.plugin_useragent}, timeout=3)
             return [m['name'] for m in results.json().get('matches', [])]
+        except:
+            return [inp]
+
+    def query_edgis(self, inp:str) -> list:
+        """ Autocompleter lookup against EDGIS's own system database """
+        try:
+            results:requests.Response = Context.session.get(EDGIS_AUTOCOMPLETE, params={'q': inp.strip()},
+                                                     headers={'User-Agent': Context.plugin_useragent}, timeout=3)
+            return list(results.json().get('suggestions', []))
         except:
             return [inp]
 

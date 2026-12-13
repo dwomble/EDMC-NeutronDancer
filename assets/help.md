@@ -8,6 +8,7 @@ There are numerous route plotting options.
 1. Galaxy Plotter
 1. Neutron Plotter
 1. Indestinate's Plotter
+1. EDGIS Neutron Plotter
 1. Road to Riches
 1. Expressway to Exomastery (Exobiology)
 1. Trade Planner
@@ -115,6 +116,19 @@ This is an alternative Neutron Plotter written by **Indestinate** and hosted at 
 - *Supercharge Multiplier* is the effect of Neutron or White Dwarf boosting. For Neutron stars the range incresae is 6x or 4x depending on whether the ship has a MkII FSD. For White Dwarfs the multiplier is 3x or 2x. This will also be pre-filled for your current ship.
 
 **Note**: This router uses a copy of the Spansh data. Due to update lag some stars accessible in Spansh may not be in this router.
+
+
+## EDGIS Neutron Plotter
+
+A neutron plotter from [EDGIS](https://edgis.elitedangereuse.fr/), the Elite Dangerous Galactic Information System of the Élite Dangereuse community. It plots a route in one request, a few seconds as far as Colonia, and lists every jump rather than only the neutron stars, so the system put in your clipboard is always your next jump.
+
+- *Ship Range* and *Supercharge Multiplier* are pre-filled for your current ship: 6x for ships with the MkII FSD, 4x for others.
+
+- *Ship* is optional. With one, EDGIS checks the fuel of every jump against the ship's loadout and cargo: the route gets *Fuel Left* and *Refuel* columns, and EDGIS adds the scoop stops needed so the route never strands you. Without a ship the route has no fuel information.
+
+- EDGIS also boosts from secondary neutron stars within 500 ls of arrival, as its website does.
+
+It is point to point, without via systems or an efficiency setting. System autocompletion in this plotter comes from EDGIS's own galaxy data.
 
 
 ## Road to Riches and Expressway to Exomastery
@@ -295,6 +309,8 @@ Integrates with the [Route Scoop](https://gitlab.com/inutt/edmc-jump-fuel-plugin
 The biggest thank you must go to [CMDR Spansh](https://www.patreon.com/spansh) for the amazing [Spansh Route Planners](https://spansh.co.uk/plotter).
 
 Also thank you to Indestinate for his superfast [Neutron Plotter](https://neutron.indyhost.org/).
+
+Thank you to the Élite Dangereuse community for [EDGIS](https://edgis.elitedangereuse.fr/) and its neutron plotter.
 
 Thank you to [Coriolis](https://coriolis.io) for its [game data](https://github.com/Brighter-Applications/coriolis-data) (originally [EDCD's](https://github.com/EDCD/coriolis-data)), which Neutron Dancer uses for FSD jump range calculations and engineering material costs. Elite Dangerous game data is © Frontier Developments plc.
 

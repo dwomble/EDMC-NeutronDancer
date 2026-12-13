@@ -20,6 +20,7 @@ Version 4 adds two more firsts: Safety Dancer, a fast neutron plotter that runs 
 - Wide range of plotters:
   - **Spansh**: Galaxy Plotter, Neutron Plotter, Road to Riches, Expressway to Exomastery, Trade Planner, Tourist Route, Fleet Carrier Route, and Engineering Router
   - **Indestinate**: IndyHost Neutron Plotter
+  - **EDGIS**: EDGIS Neutron Plotter, with fuel checked against your ship's loadout
   - **Local**: Fully Local Neutron Plotter, Boxel Surveyor
 - Automatic insertion of the next system to the paste buffer on system arrival, opening galaxy map, both or neither.
 - Button to copy system name into your paste buffer.
@@ -58,6 +59,7 @@ Neutron Dancer supports direct route creation for:
 1. The sophisticated Spansh Galaxy Plotter
 1. The simpler Spansh Neutron Plotter
 1. Indestinate's ([IndyHost](https://neutron.indyhost.org/)) Neutron Plotter
+1. The [EDGIS](https://edgis.elitedangereuse.fr/) Neutron Plotter
 1. Road to Riches
 1. Expressway to Exomastery
 1. Trade Planner

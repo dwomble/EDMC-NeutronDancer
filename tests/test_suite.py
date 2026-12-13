@@ -1233,6 +1233,81 @@ class TestPlotMethods:
                                           {'name': 'Solati', 'mainStar': 'K', 'neutron': False}]})
         assert harness.plugin.ui.query_indy('Sol') == ['Sol', 'Solati']
 
+    def test_edgis_plot_creates_route(self, harness:TestHarness) -> None:
+        """ EDGIS's jumps follow the source; a row is a neutron when the jump leaving it is supercharged. """
+        jump:dict = {'id64': 1, 'spectral': 'N', 'x': 1.0, 'y': 2.0, 'z': 3.0, 'fuel_in_tank': None, 'fuel_used': None, 'must_refuel': None}
+        _respond('post', 200, {'source': 'Sol', 'destination': 'Colonia', 'straight_line_ly': 22000.47, 'source_id64': 10477373803,
+                               'source_coords': {'x': 0, 'y': 0, 'z': 0}, 'fuel': None, 'jumps': [
+            {**jump, 'system': "Jackson's Lighthouse", 'type': 'regular', 'neutron_star': True, 'distance_jumped': 59.4, 'distance_left': 22130.7},
+            {**jump, 'system': 'HIP 69328', 'type': 'boost', 'neutron_star': True, 'distance_jumped': 321.98, 'distance_left': 21909.54},
+            {**jump, 'system': 'Colonia', 'type': 'boost', 'neutron_star': False, 'distance_jumped': 359.17, 'distance_left': 0.0}]})
+
+        harness.plugin.router.plot_route('EDGIS', {'from': 'Sol', 'to': 'Colonia', 'range': '60', 'supercharge': 6, 'cargo': 0, 'ship': ''})
+        _wait_plot(harness)
+
+        assert mock_requests.calls[-1]['json'] == {'from': 'Sol', 'to': 'Colonia', 'range': 60.0, 'supercharge': 6, 'cargo': 0}
+        route = harness.plugin.route
+        assert [r[route.colind('System Name')] for r in route.route] == ['Sol', "Jackson's Lighthouse", 'HIP 69328', 'Colonia']
+        assert [r[route.colind('Neutron')] for r in route.route] == [False, True, True, False]
+        assert route.colind('Refuel') is None # no ship, no fuel
+        assert route.total_jumps() == 3
+        assert route.navroute['HIP 69328']['StarPos'] == [1.0, 2.0, 3.0]
+        assert route.navroute['Sol']['SystemAddress'] == 10477373803
+
+    def test_edgis_sends_loadout(self, harness:TestHarness) -> None:
+        """ With a ship EDGIS gets its loadout as SLEF, and each jump of the route gets its fuel. """
+        harness.play_sequence('loadout')
+        ship = harness.plugin.router.ship
+        jump:dict = {'x': 1.0, 'y': 0.0, 'z': 0.0, 'type': 'regular', 'neutron_star': False}
+        _respond('post', 200, {'source': 'Sol', 'straight_line_ly': 100.0, 'fuel': {'safe': True, 'tank_size': 32.0}, 'jumps': [
+            {**jump, 'system': 'A', 'distance_jumped': 50.0, 'distance_left': 50.0, 'fuel_in_tank': 29.5, 'fuel_used': 2.5, 'must_refuel': True},
+            {**jump, 'system': 'B', 'distance_jumped': 50.0, 'distance_left': 0.0, 'fuel_in_tank': 27.0, 'fuel_used': 2.5, 'must_refuel': False}]})
+
+        harness.plugin.router.plot_route('EDGIS', {'from': 'Sol', 'to': 'B', 'range': '50', 'supercharge': 4, 'cargo': 8, 'ship': ship.id})
+        _wait_plot(harness)
+
+        body:dict = mock_requests.calls[-1]['json']
+        assert body['cargo'] == 8
+        slef:list = json.loads(body['loadout'])
+        assert slef[0]['data'] == ship.loadout
+        assert slef[0]['header']['appName'] == harness.plugin.plugin_title
+        route = harness.plugin.route
+        assert [r[route.colind('Refuel')] for r in route.route] == [False, True, False]
+        assert [r[route.colind('Fuel Left')] for r in route.route] == [32.0, 29.5, 27.0]
+
+    def test_edgis_error_shows_its_message(self, harness:TestHarness) -> None:
+        """ EDGIS's own message for a failed plot is the one shown. """
+        _respond('post', 404, {'detail': 'System not found: Nowhere'})
+        harness.plugin.router.plot_route('EDGIS', {'from': 'Sol', 'to': 'Nowhere', 'range': '50', 'supercharge': 4, 'cargo': 0, 'ship': ''})
+        _wait_plot(harness)
+
+        assert harness.plugin.ui.error_lbl['text'] == 'System not found: Nowhere'
+
+    def test_edgis_autocomplete_uses_its_search(self, harness:TestHarness) -> None:
+        """ EDGIS's system entries look names up in EDGIS's own database. """
+        plotter = harness.plugin.ui.plotters['EDGIS']
+        assert plotter.src_ac.func == plotter.dest_ac.func == harness.plugin.ui.query_edgis
+
+        _respond('get', 200, {'suggestions': ['Colonia', 'Colonia Hub']})
+        assert harness.plugin.ui.query_edgis('Colon') == ['Colonia', 'Colonia Hub']
+
+    def test_edgis_plotter_calls_plot_route(self, harness:TestHarness) -> None:
+        """ The EDGIS plotter sends its fields, the multiplier and the selected ship. """
+        harness.play_sequence('loadout')
+        ui = harness.plugin.ui
+        fr = ui.plot_frames['EDGIS']
+        fr.nametowidget("source_ac").set_text("Sol", False)
+        fr.nametowidget("dest_ac").set_text("Colonia", False)
+        fr.nametowidget("range_entry").set_text("58.5", False)
+        ui.plotters['EDGIS'].multiplier.set(6)
+        _respond('post', 200, {'source': 'Sol', 'jumps': [{'system': 'Colonia', 'x': 0, 'y': 0, 'z': 0, 'type': 'boost',
+                                                           'distance_jumped': 300.0, 'distance_left': 0.0}]})
+
+        which, params = _plot(harness, ui.plotters['EDGIS'])
+        assert which == 'EDGIS'
+        assert {k: params[k] for k in ('from', 'to', 'range', 'supercharge')} == {'from': 'Sol', 'to': 'Colonia', 'range': '58.5', 'supercharge': 6}
+        assert params['ship'] == harness.plugin.router.ship_id
+
     def test_plotter_success_creates_route_galaxy(self, harness:TestHarness) -> None:
         """Test that _plotter persists Galaxy params into route_params (not a stray galaxy_params attribute)."""
 

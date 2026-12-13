@@ -40,6 +40,12 @@ INDY_API:str = "https://neutron.indyhost.org/api"
 INDY_ROUTE:str = f"{INDY_API}/route"
 INDY_SEARCH:str = f"{INDY_API}/search"
 
+# EDGIS, the Elite Dangerous Galactic Information System: a neutron route in one request, no job to poll
+EDGIS_API:str = "https://edgis.elitedangereuse.fr"
+EDGIS_ROUTE:str = f"{EDGIS_API}/route"
+EDGIS_AUTOCOMPLETE:str = f"{EDGIS_API}/systems/autocomplete"
+EDGIS_TIMEOUT:int = 180  # Sol to Colonia takes 5 to 15 s to solve, the far side of the galaxy longer
+
 # Directory we store our save data in
 DATA_DIR = 'data'
 SHIP_DIR = 'ships'
@@ -315,6 +321,7 @@ tts:dict = {
     "speed": "{j} jumps per hour, {d} Ly/hour",
     "releasenotes": "Release notes:\n{c}",
     "select_ship": "Select ship for which to plot route",
+    "edgis_ship": "Ship whose loadout EDGIS checks the fuel with: it adds the refuel stops the route needs",
     "galaxy_options": "Galaxy plotter options (see help page for details)",
     "cargo": "Tonnes of cargo carried",
     "calc_time": "How long to spend calculating route",

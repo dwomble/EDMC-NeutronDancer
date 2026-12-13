@@ -777,6 +777,98 @@ class TestChatCommands:
         assert harness.plugin.ui.parent is not None
         assert harness.plugin.ui.parent.clipboard_get() == ''
 
+    def _chat(self, harness:TestHarness, command:str) -> None:
+        harness.fire_event({"event": "SendText", "To": "local", "Message": f"!nd {command}"})
+
+    def test_next_and_previous_copy(self, harness:TestHarness):
+        """ !nd next and previous put the new waypoint in the clipboard, as a jump onto a waypoint does. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Voqooe.csv")) == True
+        harness.config.set(f"{harness.plugin.plugin_name}_copy_on_jump", True)
+        harness.plugin.prefs._load_prefs()
+        harness.clipboard.clear()
+
+        self._chat(harness, 'next')
+        assert harness.clipboard.get() == 'Bleae Thua RX-L d7-28'
+
+        self._chat(harness, 'Prev ') # as a phone keyboard may send it
+        assert harness.plugin.route.next_stop() == 'Bleae Thua NI-B b27-5'
+        assert harness.clipboard.get() == 'Bleae Thua NI-B b27-5'
+
+    def test_next_without_copy_on_jump(self, harness:TestHarness):
+        """ With copying on jumps turned off, !nd next only moves. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Voqooe.csv")) == True
+        harness.config.set(f"{harness.plugin.plugin_name}_copy_on_jump", False)
+        harness.plugin.prefs._load_prefs()
+        harness.clipboard.clear()
+
+        self._chat(harness, 'next')
+
+        assert harness.plugin.route.next_stop() == 'Bleae Thua RX-L d7-28'
+        assert harness.clipboard.get() == ''
+
+    def test_copy_at_end_of_route(self, harness:TestHarness):
+        """ At the end of the route !nd copy leaves the clipboard alone rather than copying "End of the road!". """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Voqooe.csv")) == True
+        harness.plugin.route.offset = len(harness.plugin.route.route)-1
+        from Router.utils.misc import copy_to_clipboard
+        copy_to_clipboard(harness.plugin.ui.parent, 'Sol')
+
+        self._chat(harness, 'copy')
+        self._chat(harness, 'next')
+
+        assert harness.clipboard.get() == 'Sol'
+
+
+class TestClipboard:
+    """ What goes in the clipboard """
+
+    def _bodies(self, harness:TestHarness, offset:int = 0) -> Route:
+        """ A route through bodies, two of them in one system """
+        harness.plugin.route = Route(['System Name', 'Body Name', 'Jumps'],
+                                     [['Sol', 'Sol', 0], ['Achenar', 'Achenar 1', 2], ['Achenar', 'Achenar 2', 0], ['Alioth', 'Alioth 3', 3]], offset)
+        return harness.plugin.route
+
+    def test_body_route_copies_next_system(self, harness:TestHarness) -> None:
+        """ A route through bodies copies the next system to jump to, not a body nor the system we're in. """
+        route = self._bodies(harness)
+        assert route.next_jump() == 'Achenar'
+
+        harness.plugin.hotkeys.copy()
+        assert harness.clipboard.get() == 'Achenar' # not the body, Achenar 1
+
+        route.offset = 1
+        harness.plugin.hotkeys.copy()
+        assert harness.clipboard.get() == 'Alioth' # past Achenar 2, in the system we're in
+
+    def test_waypoint_button_at_end_of_route(self, harness:TestHarness) -> None:
+        """ The waypoint button copies nothing once the route is done. """
+        route = self._bodies(harness, offset=3)
+        harness.plugin.ui.update_progress()
+        harness.clipboard.clear()
+
+        harness.plugin.ui.waypoint_btn.obj.invoke()
+
+        assert route.next_stop() == 'End of the road!'
+        assert harness.clipboard.get() == ''
+
+    def test_galaxy_map_copies_once(self, harness:TestHarness) -> None:
+        """ Opening the galaxy map copies the next waypoint once: a copy made in the map stays while it's open. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Voqooe.csv")) == True
+        harness.fire_dashboard_event({"GuiFocus": edmc_data.GuiFocusNoFocus})
+        harness.clipboard.clear()
+
+        harness.fire_dashboard_event({"GuiFocus": edmc_data.GuiFocusGalaxyMap})
+        assert harness.clipboard.get() == 'Bleae Thua NI-B b27-5'
+
+        from Router.utils.misc import copy_to_clipboard
+        copy_to_clipboard(harness.plugin.ui.parent, 'Sol')
+        harness.fire_dashboard_event({"GuiFocus": edmc_data.GuiFocusGalaxyMap, "Fuel": {"FuelMain": 10.0, "FuelReservoir": 0.5}})
+        assert harness.clipboard.get() == 'Sol'
+
+        harness.fire_dashboard_event({"GuiFocus": edmc_data.GuiFocusNoFocus})
+        harness.fire_dashboard_event({"GuiFocus": edmc_data.GuiFocusGalaxyMap})
+        assert harness.clipboard.get() == 'Bleae Thua NI-B b27-5'
+
 def _synthetic_build(folder:Path, rows:list|None = None) -> dict:
     """ Indexes from synthetic dumps: by default neutrons every 200 Ly along z, with K stars every 40 Ly. """
     import gzip
@@ -1147,6 +1239,19 @@ class TestHotkeyCommands:
         harness.plugin.hotkeys.copy()
         assert harness.plugin.ui.parent is not None
         assert harness.plugin.ui.parent.clipboard_get() == 'Bleae Thua NI-B b27-5'
+
+    def test_next_hotkey_copies(self, harness:TestHarness) -> None:
+        """ The next and previous hotkeys put the new waypoint in the clipboard, as the chat commands do. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
+        harness.config.set(f"{harness.plugin.plugin_name}_copy_on_jump", True)
+        harness.plugin.prefs._load_prefs()
+        harness.clipboard.clear()
+
+        harness.plugin.hotkeys.next()
+        assert harness.clipboard.get() == 'Bleae Thua RX-L d7-28'
+
+        harness.plugin.hotkeys.previous()
+        assert harness.clipboard.get() == 'Bleae Thua NI-B b27-5'
 
 class TestSpanshEnrichment:
     @pytest.mark.parametrize('subtype, cls', [("G (White-Yellow) Star", "G"), ("M (Red dwarf) Star", "M"), ("L (Brown dwarf) Star", "L"),

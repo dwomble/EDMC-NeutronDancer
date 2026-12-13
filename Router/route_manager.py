@@ -10,7 +10,7 @@ from threading import Lock, Thread
 from config import config # type: ignore
 
 from .utils.debug import Debug, catch_exceptions
-from .utils.misc import singleton
+from .utils.misc import singleton, copy_to_clipboard
 
 from .constants import (HEADERS, HEADER_MAP, DATA_DIR, SHIP_DIR, GH_MODULES, SPANSH_RESULTS, SPANSH_RICHES_ROUTE,
                         SPANSH_EXOBIOLOGY_ROUTE, SPANSH_TRADE_ROUTE, SPANSH_FLEETCARRIER_ROUTE, SPANSH_ENGINEER_ROUTE, SPANSH_TIMEOUT,
@@ -77,6 +77,7 @@ class Router():
         self.carrier_departure:datetime|None = None
 
         self.window_geometries:dict = {}
+        self.gui_focus:int|None = None # The game's last GuiFocus, so opening the galaxy map copies once
 
         # Engineer name to journal progress ("Unlocked" etc)
         self.engineers:dict = {}
@@ -181,11 +182,21 @@ class Router():
             Context.overlay.update_overlays()
 
 
-    def update_route(self, i:int) -> None:
-        """ Called to move forward or backward along the route 1 == forward, -1 == back """
+    def update_route(self, i:int, copy:bool = False) -> None:
+        """
+        Called to move forward or backward along the route 1 == forward, -1 == back.
+        Copy is for the in-game commands, which put the new waypoint in the clipboard as a jump does.
+        """
         Context.route.update_route(i)
         Context.ui.update_progress()
         Context.overlay.update_overlays()
+        if copy and getattr(Context.prefs, 'copy_on_jump', True): self.copy_next()
+
+
+    def copy_next(self) -> None:
+        """ Put the next system to jump to in the clipboard; nothing at the end of the route """
+        system:str = Context.route.next_jump()
+        if system and Context.ui.parent: copy_to_clipboard(Context.ui.parent, system)
 
 
     @catch_exceptions

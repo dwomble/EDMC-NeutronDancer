@@ -424,7 +424,7 @@ class UI():
 
         col += 1
         self.waypoint_btn:th.Button = th.Button(fr1, text=Context.route.next_stop_display(), width=32,
-                                              command=lambda: copy_to_clipboard(self.parent, Context.route.next_system()))
+                                              command=lambda: Context.router.copy_next())
         self.waypoint_btn_tt:th.Tooltip = th.Tooltip(self.waypoint_btn, tts["copy_to_clipboard"])
         self.waypoint_btn.grid(row=row, column=col, padx=5, pady=5, sticky=tk.EW)
 

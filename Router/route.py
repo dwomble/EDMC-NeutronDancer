@@ -425,24 +425,31 @@ class Route:
         return self.route[self.offset+inc][self.nc]
 
 
+    def locate(self, system:str) -> int|None:
+        """ The row of this system, looking on from the current waypoint first so a route that loops back keeps its progress """
+        col:int|None = self.sc if self.sc is not None else self.nc
+        if col is None or not system: return None
+        name:str = system.casefold()
+        start:int = max(0, self.offset)
+        for i in [*range(start, len(self.route)), *range(0, start)]:
+            if str(self.route[i][col]).casefold() == name: return i
+        return None
+
+
     def update_route(self, direction:int = 0, system:str = '') -> int:
         """
         Step forwards or backwards through the route.
-        If no direction is given pickup from wherever we are on the route
+        With no direction, move to the given system's row; a system that isn't a waypoint, such as one between two
+        waypoints of a neutron route, keeps the current one.
         """
         if self.route == []: return -1
 
         if direction == 0: # Figure out if we're on the route
-            self.offset = -1
-            for i, r in enumerate(self.route):
-                if r[self.nc] == system:
-                    self.offset = i
-                    break
-
-            # We aren't on the route so just return
-            if self.offset == -1:
-                Debug.logger.debug(f"We aren't on the route")
-                return -1
+            row:int|None = self.locate(system)
+            if row is None:
+                Debug.logger.debug(f"{system} isn't a waypoint, keeping offset {self.offset}")
+                return self.offset
+            self.offset = row
             Debug.logger.debug(f"New offset {self.offset} {direction} {self.route[self.offset][self.nc]}")
 
         # Are we at one end or the other?

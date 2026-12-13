@@ -175,10 +175,11 @@ class Router():
         if Context.router.system == Context.route.destination():
             self._store_history()
 
-        if Context.route.update_route(0, entry.get('StarSystem', system)) > 0:
-            Debug.logger.debug(f"Updating route {system} {Context.route.get_waypoint()}")
-            Context.ui.update_progress()
-            Context.overlay.update_overlays()
+        # Refresh even when the offset doesn't move, so the waypoint shown is always the one a copy puts in the clipboard
+        Context.route.update_route(0, entry.get('StarSystem', system))
+        Debug.logger.debug(f"Updating route {system} {Context.route.get_waypoint()}")
+        Context.ui.update_progress()
+        Context.overlay.update_overlays()
 
 
     def update_route(self, i:int) -> None:
@@ -434,9 +435,12 @@ class Router():
             Context.route = Route(hdrs, rte, navroute=navroute, type=type, shipname=self.menu_ship.name if self.menu_ship else "")
             Context.route.offset = 0
 
+            # Until we're found on the new route the next waypoint is its first system
             if Context.route.fleetcarrier and self.carrier_location != '':
+                Context.route.offset = -1
                 Context.route.update_route(0, self.carrier_location)
             if not Context.route.fleetcarrier:
+                Context.route.offset = -1
                 Context.route.update_route(0, self.system)
 
             Context.ui.show_frame('Route')

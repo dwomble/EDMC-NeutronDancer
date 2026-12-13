@@ -455,6 +455,51 @@ class TestRouteNavigation:
         assert harness.plugin.route.offset == 0
         assert harness.plugin.route.next_stop() == 'Bleae Thua RX-L d7-28'
 
+    def test_between_waypoints_keeps_waypoint(self, harness:TestHarness) -> None:
+        """A jump to a system between two waypoints keeps the next waypoint, shown and copied alike."""
+        self._import(harness, "neutron-Bleae-Smojue.csv")
+        self._jump(harness, 'Bleae Thua NI-B b27-5')
+
+        self._jump(harness, 'Apurui') # not a row: a neutron route only lists its waypoints
+
+        assert harness.plugin.route.offset == 0
+        assert harness.plugin.route.next_system() == 'Bleae Thua RX-L d7-28'
+        assert harness.plugin.ui.waypoint_btn.cget('text').startswith('Bleae Thua RX-L d7-28')
+        harness.clipboard.clear()
+        harness.plugin.ui.waypoint_btn.invoke()
+        assert harness.clipboard.get() == 'Bleae Thua RX-L d7-28'
+
+    def test_next_button_between_waypoints(self, harness:TestHarness) -> None:
+        """The next button after a jump between waypoints moves on from the current waypoint, not from the start."""
+        self._import(harness, "neutron-Bleae-Smojue.csv")
+        self._jump(harness, 'Bleae Thua NI-B b27-5')
+        self._jump(harness, 'Apurui')
+
+        harness.plugin.ui.waypoint_next_btn.obj.invoke() # one click: the themed wrapper's invoke() runs both of its widgets
+
+        assert harness.plugin.route.offset == 1
+        assert harness.plugin.route.next_system() == 'Bleae Thua ZJ-I d9-101'
+
+    def test_arrival_after_leg_copies_next(self, harness:TestHarness) -> None:
+        """Reaching a waypoint after jumps between waypoints copies the one after it."""
+        self._import(harness, "neutron-Bleae-Smojue.csv")
+        self._jump(harness, 'Bleae Thua NI-B b27-5')
+        self._jump(harness, 'Apurui')
+        harness.clipboard.clear()
+
+        self._jump(harness, 'Bleae Thua RX-L d7-28')
+
+        assert harness.plugin.route.offset == 1
+        assert harness.clipboard.get() == 'Bleae Thua ZJ-I d9-101'
+
+    def test_waypoint_case_insensitive(self, harness:TestHarness) -> None:
+        """A waypoint is found whatever the case of the journal's system name."""
+        self._import(harness, "neutron-Bleae-Smojue.csv")
+
+        self._jump(harness, 'BLEAE THUA RX-L D7-28')
+
+        assert harness.plugin.route.offset == 1
+
     def test_start_of_route(self, harness:TestHarness) -> None:
         """!nd previous at the start of the route doesn't move further back."""
         self._import(harness, "neutron-Bleae-Smojue.csv")

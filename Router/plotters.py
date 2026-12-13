@@ -1360,6 +1360,7 @@ class BoxelPlotter(Plotter):
         Context.route = Route(hdrs, rte)
         Context.route.offset = 0
         if not Context.route.fleetcarrier:
+            Context.route.offset = -1 # until we're found on the route the next waypoint is its first system
             Context.route.update_route(0, Context.router.system)
         Context.ui.show_frame('Route')
         Context.overlay.update_overlays()

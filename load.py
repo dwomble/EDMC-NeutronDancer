@@ -106,10 +106,14 @@ def journal_entry(cmdr:str, is_beta:bool, system:str, station:str, entry:dict, s
             if Context.route.route != [] and not Context.route.fleetcarrier:
                 Context.route.update_route(0, system)
                 Context.route.jumps = []
+                Context.ui.update_progress()
+                Context.overlay.update_overlays()
         case 'FSDJump' | 'Location' | 'SupercruiseExit' if entry.get('StarSystem', system) != Context.router.system:
-            at_next:bool = entry['event'] == 'FSDJump' and entry.get('StarSystem', system) == Context.route.next_system()
+            before:int = Context.route.offset
             Context.router.jumped(system, entry)
-            if (at_next and Context.route.jumps_remaining() and getattr(Context.prefs, 'copy_on_jump', False)):
+            # Reaching a waypoint moves the offset on: the next one goes in the clipboard
+            if (entry['event'] == 'FSDJump' and Context.route.offset > before and Context.route.jumps_remaining()
+                    and getattr(Context.prefs, 'copy_on_jump', True)):
                 Debug.logger.info(f"Jumped to {system}, copying next waypoint: {Context.route.next_system()}")
                 copy_to_clipboard(Context.ui.parent, Context.route.next_system())
         case 'CarrierJumpRequest' | 'CarrierLocation' | 'CarrierJumpCancelled' | 'CarrierStats':

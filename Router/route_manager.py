@@ -152,9 +152,15 @@ class Router():
         if saved: ship.plan = saved.plan
         self.save_ship(ship)
 
-        # If we always get a swap_ship() when switching this will be redundant.
-        if not ship.id or ship.id == self.ship_id:
+        # The ship we're in was refitted: use its new loadout from now on, or the old one gets saved back over it
+        if ship.id == self.ship_id:
+            self.ship = ship
+            self.shiplist[ship.id] = ship.name
+            if getattr(Context, 'ui', None) is not None and hasattr(Context.ui, 'switch_ship'):
+                Context.ui.switch_ship(ship)
             return
+
+        # If we always get a swap_ship() when switching this will be redundant.
         self.swap_ship(ship.id)
 
 

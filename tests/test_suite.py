@@ -634,6 +634,22 @@ class TestPrefs:
 class TestShipLoadout:
     """Test ship loadout and switching."""
 
+    def test_refit_updates_current_ship(self, harness:TestHarness) -> None:
+        """ A new loadout for the ship we're in replaces the old one, in use and when saved. """
+        harness.play_sequence('loadout')
+        router = harness.plugin.router
+        old_mass:float = router.ship.base_mass
+
+        harness.fire_event({**router.ship.loadout, 'event': 'Loadout', 'UnladenMass': router.ship.loadout['UnladenMass'] + 100})
+
+        assert router.ship.base_mass == pytest.approx(old_mass + 100)
+        assert harness.plugin.ui.get_item('Neutron', 'range_entry') == str(router.ship.get_range(router.cargo))
+
+        router.save()
+        router.ship = None # read it back from its file
+        saved = router.load_ship(router.ship_id)
+        assert saved is not None and saved.base_mass == pytest.approx(old_mass + 100)
+
     def test_bad_event(self, harness:TestHarness) -> None:
         """Test bad loadout event."""
         harness.fire_event({"event": "bad", "Ship":"naughty", "ShipID":100000, "ShipName":"Dummy", "ShipIdent":"Dumdum"})

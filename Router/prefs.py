@@ -127,5 +127,7 @@ class Prefs:
     def _load_prefs(self) -> None:
         """ Read frame data from the EDMC config. """
         for k in PREFS:
-            res = config.get(f"{Context.plugin_name}_{k.name}")
+            key:str = f"{Context.plugin_name}_{k.name}"
+            # An option never saved takes its default, as its checkbox in the settings shows it
+            res = config.get_bool(key, default=bool(k.default)) if k.pref_type == 'bool' else config.get(key)
             setattr(self, k.name, res)

@@ -119,7 +119,8 @@ def journal_entry(cmdr:str, is_beta:bool, system:str, station:str, entry:dict, s
             Context.ui.plotters['Engineer'].update_summary()
         case 'EngineerProgress':
             Context.router.engineer_progress(entry)
-        case 'Music' if entry.get('MusicTrack', '') == 'GalaxyMap' and Context.ui.parent and Context.route.jumps_remaining():
+        case 'Music' if entry.get('MusicTrack', '') == 'GalaxyMap' and Context.ui.parent and Context.route.jumps_remaining() \
+                and getattr(Context.prefs, 'copy_on_galmap', True):
             copy_to_clipboard(Context.ui.parent, Context.route.next_system())
         case 'ShipyardSwap':
             Context.router.swap_ship(entry.get('ShipID', ''))
@@ -185,7 +186,8 @@ def dashboard_entry(cmdr:str, is_beta:bool, entry:dict) -> None:
     if Context.router and Context.router.ship and 'FuelMain' in entry.get('Fuel', {}):
         Context.router.ship.fuel = entry['Fuel']['FuelMain']
 
-    if Context.ui.parent and Context.route.jumps_remaining() and entry.get("GuiFocus") == edmc_data.GuiFocusGalaxyMap:
+    if Context.ui.parent and Context.route.jumps_remaining() and entry.get("GuiFocus") == edmc_data.GuiFocusGalaxyMap \
+            and getattr(Context.prefs, 'copy_on_galmap', True):
         copy_to_clipboard(Context.ui.parent, Context.route.next_system())
 
     if Context.overlay:

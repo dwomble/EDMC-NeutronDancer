@@ -560,6 +560,32 @@ class TestRouteNavigation:
         assert int(harness.plugin.route.total_dist()) == 16458
 
 
+class TestPrefs:
+    """ Plugin options read from EDMC's config. """
+
+    def test_unsaved_options_take_their_default(self, harness:TestHarness) -> None:
+        """ An option never saved in the settings is on or off as its checkbox shows it, not None. """
+        for name in ('copy_on_jump', 'copy_on_galmap', 'local_router'):
+            harness.config.delete(f"{harness.plugin.plugin_name}_{name}")
+
+        harness.plugin.prefs._load_prefs()
+
+        assert harness.plugin.prefs.copy_on_jump is True
+        assert harness.plugin.prefs.copy_on_galmap is True
+        assert harness.plugin.prefs.local_router is False
+
+    def test_galaxy_map_copy_turned_off(self, harness:TestHarness) -> None:
+        """ With its option off, opening the galaxy map leaves the clipboard alone. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
+        harness.config.set(f"{harness.plugin.plugin_name}_copy_on_galmap", False)
+        harness.plugin.prefs._load_prefs()
+        harness.clipboard.clear()
+
+        harness.fire_event({"event": "Music", "MusicTrack": "GalaxyMap"})
+
+        assert harness.clipboard.get() == ''
+
+
 class TestShipLoadout:
     """Test ship loadout and switching."""
 

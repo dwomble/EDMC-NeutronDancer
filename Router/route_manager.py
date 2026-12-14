@@ -10,7 +10,7 @@ from threading import Lock, Thread
 from config import config # type: ignore
 
 from .utils.debug import Debug, catch_exceptions
-from .utils.misc import singleton, copy_to_clipboard
+from .utils.misc import singleton, copy_to_clipboard, save_json
 
 from .constants import (HEADERS, HEADER_MAP, DATA_DIR, SHIP_DIR, GH_MODULES, SPANSH_RESULTS, SPANSH_RICHES_ROUTE,
                         SPANSH_EXOBIOLOGY_ROUTE, SPANSH_TRADE_ROUTE, SPANSH_FLEETCARRIER_ROUTE, SPANSH_ENGINEER_ROUTE, SPANSH_TIMEOUT,
@@ -702,8 +702,7 @@ class Router():
             dir.mkdir(parents=True, exist_ok=True)
             file:Path = Path(Context.plugin_dir) / DATA_DIR / 'module_data.json'
 
-            with open(file, 'w') as outfile:
-                json.dump(Context.modules, outfile)
+            save_json(file, Context.modules)
 
         except Exception as e:
             Debug.logger.error("Failed to download FSD data, exception info:", exc_info=e)
@@ -724,8 +723,7 @@ class Router():
     @catch_exceptions
     def save_ship(self, ship:Ship) -> None:
         """ Save a ship's loadout and engineering plan """
-        with open(self._ship_file(ship.id), 'w') as outfile:
-            json.dump(ship.as_dict(), outfile, indent=4)
+        save_json(self._ship_file(ship.id), ship.as_dict(), indent=4)
 
 
     def _ship_file(self, ship_id:str) -> Path:
@@ -770,8 +768,7 @@ class Router():
         dir:Path = Path(Context.plugin_dir) / DATA_DIR
         dir.mkdir(parents=True, exist_ok=True)
         file:Path = dir / 'route.json'
-        with open(file, 'w') as outfile:
-            json.dump(self._as_dict(), outfile, indent=4)
+        save_json(file, self._as_dict(), indent=4)
 
 
     def _as_dict(self) -> dict:

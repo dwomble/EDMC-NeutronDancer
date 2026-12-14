@@ -690,6 +690,36 @@ class TestExporting:
         assert os.path.exists(out)
         os.remove(out)
 
+    def test_export_keeps_names(self, harness:TestHarness, tmp_path:Path) -> None:
+        """ A route whose names go beyond ASCII is exported, and imports back the same. """
+        names:list = ['Sol', 'Côte Station', 'Jùnzhōng', 'Øresund']
+        harness.plugin.route = Route(['System Name', 'Jumps'], [[n, i] for i, n in enumerate(names)])
+        out:str = str(tmp_path / 'route.csv')
+        with patch('Router.csv.filedialog.asksaveasfilename', return_value=out):
+            assert harness.plugin.csv.write(harness.plugin.route)
+        assert harness.plugin.router.import_route(out)
+        assert [r[harness.plugin.route.sc] for r in harness.plugin.route.route] == names
+
+
+class TestSaving:
+    """ State files """
+
+    def test_failed_save_keeps_last_state(self, harness:TestHarness, tmp_path:Path, monkeypatch) -> None:
+        """ A save that fails half way leaves route.json as the last save wrote it, rather than cut short. """
+        monkeypatch.setattr(harness.plugin, 'plugin_dir', str(tmp_path))
+        router = harness.plugin.router
+        harness.plugin.route = Route(['System Name', 'Jumps'], [['Sol', 0], ['Colonia', 1]])
+        router.save()
+        files:list = list(tmp_path.rglob('route.json'))
+        assert len(files) == 1
+        last:dict = json.loads(files[0].read_text())
+
+        router.history = ['Sol', object()] # json can't write this, and fails once it has written what comes before it
+        router.save()
+
+        assert json.loads(files[0].read_text()) == last
+        assert [p.name for p in files[0].parent.iterdir() if p.suffix == '.tmp'] == []
+
 
 class TestCargo:
     """Test cargo management."""

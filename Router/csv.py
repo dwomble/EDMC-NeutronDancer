@@ -153,7 +153,8 @@ class CSV:
         if not rows:
             rows = route.route.copy()
 
-        with open(filename, 'w', newline='') as csvfile:
+        # utf-8-sig as read() reads it: the locale's code page can't hold every name, nor give it back to read()
+        with open(filename, 'w', encoding='utf-8-sig', newline='') as csvfile:
             writer = csv.writer(csvfile)
             writer.writerow(hdrs)
             for row in rows:

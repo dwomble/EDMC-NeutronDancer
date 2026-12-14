@@ -131,8 +131,6 @@ def journal_entry(cmdr:str, is_beta:bool, system:str, station:str, entry:dict, s
                         Context.router.update_route(1, copy=True)
                     case _:
                         Context.router.copy_next()
-        case 'Refueling': # Read fuel from Status.json
-            Context.router.fuel_event(state)
         case 'Shutdown':
             if Context.route.route != []: Context.route.jumps = []
             Context.router.save()
@@ -179,8 +177,8 @@ def make_loadout(state:dict) -> dict:
 
 @catch_exceptions
 def dashboard_entry(cmdr:str, is_beta:bool, entry:dict) -> None:
-    if Context.router and Context.router.ship and 'FuelMain' in entry.get('Fuel', {}):
-        Context.router.ship.fuel = entry['Fuel']['FuelMain']
+    if Context.router and 'FuelMain' in entry.get('Fuel', {}):
+        Context.router.fuel_event(entry['Fuel']['FuelMain'])
 
     # Status.json changes many times while the galaxy map is open: only opening it copies, so a copy made there stays
     focus:int|None = entry.get("GuiFocus")

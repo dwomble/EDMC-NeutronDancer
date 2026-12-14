@@ -1117,6 +1117,30 @@ class TestOverlay:
         overlay.update_overlays()
         assert self._alert(harness) == ''
 
+    def test_refuelling_clears_refuel_notice(self, harness:TestHarness) -> None:
+        """ Filling the tanks, which only Status.json reports, hides the refuel icon and alert at once. """
+        harness.play_sequence('loadout')
+        ship = harness.plugin.router.ship
+        harness.fire_dashboard_event({'Fuel': {'FuelMain': ship.tank_size - 10, 'FuelReservoir': 0.5}})
+        harness.plugin.route = Route(['System Name', 'Jumps', 'Refuel'], [['Sol', 0, False], ['Alpha Centauri', 1, True], ['Barnard\'s Star', 1, False]])
+        harness.plugin.route.update_route(0, 'Alpha Centauri')
+        ui = harness.plugin.ui
+        ui.update_progress()
+        harness.plugin.overlay.update_overlays()
+        assert str(ui.fuel_img) in str(ui.waypoint_btn.cget('image')) # Tk gives the image name in a tuple
+        assert self._alert(harness) == "Refuel Here"
+
+        harness.fire_dashboard_event({'Fuel': {'FuelMain': ship.tank_size, 'FuelReservoir': 0.5}})
+
+        assert str(ui.fuel_img) not in str(ui.waypoint_btn.cget('image'))
+        assert self._alert(harness) == ''
+
+    def test_refuel_journal_events(self, harness:TestHarness) -> None:
+        """ The journal's refuel events are left to Status.json and do nothing on their own. """
+        harness.play_sequence('loadout')
+        for event in ({"event": "RefuelAll", "Cost": 100, "Amount": 10.0}, {"event": "FuelScoop", "Scooped": 5.0, "Total": 32.0}):
+            harness.fire_event(event)
+
     def test_invalid_format(self, harness:TestHarness, monkeypatch) -> None:
         """Ensure update_overlays handles invalid progress_display format."""
 

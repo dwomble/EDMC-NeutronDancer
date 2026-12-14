@@ -254,14 +254,15 @@ class Router():
                                                                     usage.get('ShipPacks', 0) + usage.get('ModulePacks', 0)
 
     @catch_exceptions
-    def fuel_event(self, state:dict) -> None:
-        """ Read the refuelled fuel level from Status.json, which may not have reached dashboard_entry yet """
+    def fuel_event(self, fuel:float) -> None:
+        """
+        Note the fuel level Status.json reports. Refuelling and scooping change it there, as the journal has no event
+        for them all; filling the tanks, or no longer having them full, shows or hides the refuel notification.
+        """
         if self.ship is None: return
-        with open(Path(config.get_str("journaldir") / "Status.json"), 'r') as file:
-            self.ship.fuel = json.load(file).get('Fuel', {}).get('FuelMain', 0.0)
-
-        # Update the UI as we may need to hide the refuel notification
-        if Context.route.jumps_remaining() > 0:
+        was:bool = self.ship.fuel_full
+        self.ship.fuel = fuel
+        if self.ship.fuel_full != was and Context.route.jumps_remaining() > 0:
             Context.ui.update_progress()
             Context.overlay.update_overlays()
 

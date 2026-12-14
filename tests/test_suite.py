@@ -62,6 +62,10 @@ def _plot(harness:TestHarness, plotter) -> tuple:
     if PLOTTER_SPECS[router.last_plot].url not in {c['url'] for c in mock_requests.calls[before:]}: return '', {}
     return router.last_plot, router.route_params[router.last_plot]
 
+def _router_module(harness:TestHarness):
+    """ The route manager module of the plugin this test loaded, which each test imports afresh. """
+    return sys.modules[type(harness.plugin.router).__module__]
+
 def _queue_notices(text:str) -> None:
     mock_requests.queue_response("get", mock_requests.MockResponse(status_code=200, content=text))
 
@@ -1676,6 +1680,72 @@ class TestPlotMethods:
         _respond('post', 500, {"error": "Server error"})
         harness.plugin.router.plot_route('Neutron', {'from': 'Start', 'to': 'End', 'max_time': 1})
         _wait_plot(harness)
+
+    def test_plotter_html_error_ends_plot(self, harness:TestHarness) -> None:
+        """ An error page that isn't JSON still ends the plot: the spinner goes and the status code shows. """
+        ui = harness.plugin.ui
+        ui._show_busy_gui(True)
+        mock_requests.queue_response('post', mock_requests.MockResponse(status_code=500, content='<html>502 Bad Gateway</html>'))
+        harness.plugin.router.plot_route('Neutron', {'from': 'Start', 'to': 'End'})
+        _wait_plot(harness)
+        assert not ui.show_spinner
+        assert ui.error_lbl['text'] == '500'
+
+    @staticmethod
+    def _jumps(*names:str) -> dict:
+        return {"result": {"system_jumps": [{"system": n, "jumps": 1, "neutron_star": False} for n in names]}}
+
+    def test_spansh_job_waited_for_in_queue(self, harness:TestHarness, monkeypatch) -> None:
+        """ A job Spansh hasn't started after max_time polls is waited for, not reported as an error. """
+        monkeypatch.setattr(_router_module(harness), 'sleep', lambda s: None)
+        _respond('post', 202, {"job": "queued"})
+        for _ in range(5): _respond('get', 202, {"status": "queued"})
+        _respond('get', 200, self._jumps('Start', 'End'))
+        harness.plugin.router.plot_route('Neutron', {'from': 'Start', 'to': 'End', 'max_time': 1})
+        _wait_plot(harness)
+        assert harness.plugin.route.destination() == 'End'
+
+    def test_spansh_job_timeout(self, harness:TestHarness, monkeypatch) -> None:
+        """ A job that never ends is given up past max_time and the queue time, with an error saying so. """
+        clock = iter(range(0, 10**6, 100))
+        monkeypatch.setattr(_router_module(harness), 'sleep', lambda s: None)
+        monkeypatch.setattr(_router_module(harness), 'time', lambda: next(clock))
+        _respond('post', 202, {"job": "stuck"})
+        for _ in range(2): _respond('get', 202, {"status": "queued"})
+        harness.plugin.router.plot_route('Neutron', {'from': 'Start', 'to': 'End', 'max_time': 1})
+        _wait_plot(harness)
+        assert harness.plugin.ui.error_lbl['text'] == _router_module(harness).errs['plot_timeout']
+
+    def test_replaced_plot_keeps_new_route(self, harness:TestHarness, monkeypatch) -> None:
+        """ A plot cancelled while Spansh works on it, then replaced, neither overwrites the new route nor shows an error. """
+        router = harness.plugin.router
+        session = harness.plugin.session
+        get = session.get
+        entered, release = threading.Event(), threading.Event()
+        def slow_get(url:str, **kwargs):
+            if not url.endswith('/old'): return get(url, **kwargs)
+            entered.set()
+            release.wait(THREAD_TIMEOUT)
+            return mock_requests.MockResponse(status_code=200, json_data=self._jumps('Sol', 'Old'))
+        monkeypatch.setattr(session, 'get', slow_get)
+
+        _respond('post', 202, {"job": "old"})
+        router.plot_route('Neutron', {'from': 'Sol', 'to': 'Old'})
+        assert entered.wait(THREAD_TIMEOUT)
+        harness.plugin.ui.show_frame('Neutron') # the busy frame's Cancel
+
+        before:set = set(threading.enumerate())
+        _respond('post', 202, {"job": "new"})
+        _respond('get', 200, self._jumps('Sol', 'New'))
+        router.plot_route('Neutron', {'from': 'Sol', 'to': 'New'})
+        for t in set(threading.enumerate()) - before: harness.wait_for_thread(t, THREAD_TIMEOUT)
+        assert harness.plugin.route.destination() == 'New'
+
+        harness.plugin.ui.error_lbl['text'] = ''
+        release.set()
+        _wait_plot(harness)
+        assert harness.plugin.route.destination() == 'New'
+        assert harness.plugin.ui.error_lbl['text'] == ''
 
     def test_neutron_plotter_calls_plot_route(self, harness:TestHarness) -> None:
         """Regression: NeutronPlotter.plot() must actually invoke Context.router.plot_route()."""

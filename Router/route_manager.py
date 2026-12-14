@@ -25,6 +25,8 @@ from .local.search import Planner, Cancelled
 from .local.index import Combined
 from . import api
 
+QUEUE_TIME:int = 120 # seconds a Spansh job may wait for its turn, on top of its max_time, before we give up on it
+
 SAVE_VARS:dict = {'system': '', 'src': '', 'dest': '', 'last_plot': 'Galaxy', 'route_params': {},
                   'ship_id': '', 'cargo': 0, 'shiplist': {}, 'history': [], 'carrier_id': '',
                   'carrier_state': CarrierStates.Idle, 'carrier_location': '', 'carrier_destination': '',
@@ -314,9 +316,18 @@ class Router():
         self._store_history()
 
         Debug.logger.info(f"Plotting route {type} {spec.url} {params}")
-        Thread(target=self._plotter, args=(type, spec.url, params), daemon=True,
+        # Numbered here rather than in the worker, so a plot cancelled or replaced while it waits on the network
+        # can't take the next one's place, nor clear a cancel made before its worker started
+        self.plots += 1
+        self.cancel_plot = False
+        Thread(target=self._plotter, args=(type, spec.url, params, self.plots), daemon=True,
                name="Neutron Dancer route plotting worker").start()
         return True
+
+
+    def _stale(self, plot:int) -> bool:
+        """ Whether a plot was cancelled or replaced by a newer one, or EDMC is closing: nobody waits for it any more """
+        return config.shutting_down or self.cancel_plot or self.plots != plot
 
 
     def _flatten_bodies_result(self, systems:list) -> list:
@@ -364,17 +375,16 @@ class Router():
                 })
         return rows
 
-    def _plotter(self, type:str, url:str, params:dict) -> None:
+    def _plotter(self, type:str, url:str, params:dict, plot:int) -> None:
         """ Async function to run the Spansh query """
 
-        self.cancel_plot = False
         try:
             if url == INDY_ROUTE:
                 resp:Response = Context.session.get(url, params=params, headers={'User-Agent': Context.plugin_useragent}, timeout=SPANSH_TIMEOUT)
                 data:dict = resp.json() if resp.status_code == 200 else {}
-                if self.cancel_plot: return
+                if self._stale(plot): return
                 if not data.get('found'):
-                    self.plot_error(type, params, data.get('error') or resp)
+                    self.plot_error(type, params, data.get('error') or resp, plot)
                     return
 
                 hops:list = data.get('hops', [])
@@ -383,7 +393,7 @@ class Router():
                             for i, h in enumerate(hops)]
 
             elif url == LOCAL_ROUTE:
-                local:list|None = self._local_result(type, params)
+                local:list|None = self._local_result(type, params, plot)
                 if local is None: return
                 res = local
 
@@ -391,7 +401,7 @@ class Router():
                 body:dict = {k: params[k] for k in ('source', 'blueprints', 'engineers') if k in params}
                 posted:Response = Context.session.post(url, json=body, timeout=SPANSH_TIMEOUT,
                                                        headers={'User-Agent': Context.plugin_useragent})
-                spansh:list|None = self._spansh_result(type, url, params, posted)
+                spansh:list|None = self._spansh_result(type, url, params, posted, plot)
                 if spansh is None: return
                 res = spansh
 
@@ -399,13 +409,13 @@ class Router():
                 posted = Context.session.post(url, data=params, timeout=SPANSH_TIMEOUT,
                                               headers={'User-Agent': Context.plugin_useragent,
                                                        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'})
-                spansh = self._spansh_result(type, url, params, posted)
+                spansh = self._spansh_result(type, url, params, posted, plot)
                 if spansh is None: return
                 res = spansh
 
             if res == []:
                 Debug.logger.info(f"No results for {type}, {params}")
-                self.plot_error(type, params, None)
+                self.plot_error(type, params, None, plot)
                 return
 
             cols:list = []; hdrs:list = []; h:str; k:str
@@ -443,6 +453,7 @@ class Router():
                     'StarClass': 'N' if neutron else 'M' if scoopable else '',
                 }
 
+            if self._stale(plot): return
             Context.route = Route(hdrs, rte, navroute=navroute, type=type, shipname=self.menu_ship.name if self.menu_ship else "")
             Context.route.offset = 0
 
@@ -460,7 +471,7 @@ class Router():
 
         except Exception as e:
             Debug.logger.error(f"Failed to plot route {type}, {params}\nexception info:", exc_info=e)
-            self.plot_error(type, params, None)
+            self.plot_error(type, params, None, plot)
 
 
     def _coords(self, name:str) -> tuple|None:
@@ -489,41 +500,38 @@ class Router():
             return self.local
 
 
-    def _local_result(self, which:str, params:dict) -> list|None:
+    def _local_result(self, which:str, params:dict, plot:int) -> list|None:
         """ Plot from the local indexes with the selected ship, as Spansh-style rows; None once an error is shown """
         ship:Ship|None = self.load_ship(params.get('ship', ''))
         if ship is None:
-            self.plot_error(which, params, 'ship_not_found')
+            self.plot_error(which, params, 'ship_not_found', plot)
             return None
         if params['reserve_size'] > ship.tank_size - ship.max_fuel_per_jump:
-            self.plot_error(which, params, 'reserve_too_big')
+            self.plot_error(which, params, 'reserve_too_big', plot)
             return None
 
         planner:Planner|None = self.load_local()
         if planner is None:
-            self.plot_error(which, params, 'no_local_data')
+            self.plot_error(which, params, 'no_local_data', plot)
             return None
 
         src:tuple|None = self._coords(params['from'])
         dest:tuple|None = self._coords(params['to'])
         if src is None or dest is None:
-            self.plot_error(which, params, 'no_system_id')
+            self.plot_error(which, params, 'no_system_id', plot)
             return None
 
-        if self.cancel_plot: return None
+        if self._stale(plot): return None
 
-        # A new plot clears cancel_plot, so the count is what stops one still running from before
-        self.plots += 1
-        mine:int = self.plots
         try:
             with self.plot_lock:
                 steps:list = planner.plot(ship, src[1], dest[1], params['fuel'], params['cargo'], params['reserve_size'],
-                                          lambda: self.cancel_plot or self.plots != mine)
+                                          lambda: self._stale(plot))
         except Cancelled:
             return None
 
         if steps and steps[-1].kind == 'fail':
-            self.plot_error(which, params, f"Local route stopped after {len(steps) - 1} jumps: {steps[-1].name}")
+            self.plot_error(which, params, f"Local route stopped after {len(steps) - 1} jumps: {steps[-1].name}", plot)
             return None
 
         # Spansh flags a neutron on the system you boost from, which is the one before each boosted jump.
@@ -542,30 +550,26 @@ class Router():
         return rows
 
 
-    def _spansh_result(self, which:str, url:str, params:dict, results:Response) -> list|None:
+    def _spansh_result(self, which:str, url:str, params:dict, results:Response, plot:int) -> list|None:
         """ Poll the Spansh job a route request queued, then flatten its result; None on failure or cancel """
-        limit:int = int(params.get('max_time', 20))
         if results.status_code != 202:
-            self.plot_error(which, params, results)
+            self.plot_error(which, params, results, plot)
             return None
 
-        tries = 0
-        route_response:Response|None = None
-        while tries < limit+1:
-            if config.shutting_down or self.cancel_plot: return None # Quit
-            response:dict = json.loads(results.content)
-            job:str = response["job"]
-
-            results_url:str = f"{SPANSH_RESULTS}/{job}"
-            route_response = Context.session.get(results_url, headers={'User-Agent': Context.plugin_useragent}, timeout=SPANSH_TIMEOUT)
-            if route_response.status_code != 202:
-                Debug.logger.debug(f"Spansh route response not ready, status code: {route_response.status_code}, tries: {tries}")
-                break
-            tries += 1
+        # max_time is how long Spansh may search once the job starts; it may wait in Spansh's queue before that
+        job:str = json.loads(results.content)["job"]
+        deadline:float = time() + int(params.get('max_time', 20)) + QUEUE_TIME
+        while True:
+            if self._stale(plot): return None
+            route_response:Response = Context.session.get(f"{SPANSH_RESULTS}/{job}", headers={'User-Agent': Context.plugin_useragent},
+                                                          timeout=SPANSH_TIMEOUT)
+            if route_response.status_code != 202 or time() > deadline: break
             sleep(1)
 
-        if not route_response or route_response.status_code != 200 or self.cancel_plot:
-            self.plot_error(which, params, route_response)
+        if self._stale(plot): return None
+        if route_response.status_code != 200:
+            Debug.logger.debug(f"Spansh job {job} ended with status code {route_response.status_code}")
+            self.plot_error(which, params, 'plot_timeout' if route_response.status_code == 202 else route_response, plot)
             return None
 
         raw_result = json.loads(route_response.content)["result"]
@@ -598,10 +602,11 @@ class Router():
         return raw_result.get('jumps', raw_result.get('system_jumps', []))
 
     @catch_exceptions
-    def plot_error(self, which:str, params:dict, response:Response|str|None) -> None:
-        """ Parse the response from Spansh on a failed route query """
+    def plot_error(self, which:str, params:dict, response:Response|str|None, plot:int|None = None) -> None:
+        """ Parse the response from Spansh on a failed route query; a plot cancelled or replaced shows nothing """
 
         Debug.logger.info(f"Plot error: {which}, {params}\n{response}")
+        if plot is not None and self._stale(plot): return
         err = errs["plot_error"] # Generic error
         if response is None:
             err = errs["no_response"]
@@ -609,9 +614,14 @@ class Router():
             err = errs.get(response, response)
         if isinstance(response, Response) and response.status_code in (400, 500):
             err = str(response.status_code)
-            if response.content and "error" in json.loads(response.content).keys():
-                Debug.logger.info(f"Server response: {response.json()}")
-                err = json.loads(response.content)["error"]
+            # A proxy in front of the server answers with an HTML page, and the spinner mustn't stay for it
+            try:
+                detail = json.loads(response.content).get('error') if response.content else None
+            except (ValueError, AttributeError):
+                detail = None
+            if detail:
+                Debug.logger.info(f"Server response: {detail}")
+                err = str(detail)
 
         Context.ui.show_frame(Context.router.last_plot) # Return to the plot gui
         Context.ui.show_error(err)

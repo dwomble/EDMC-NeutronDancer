@@ -42,6 +42,9 @@ class PlotterSpec:
 class Plotter(ABC):
     """Base class for all route plotters."""
 
+    # Where this plotter's routes start, which fills in its source field: the commander's system, or the carrier's
+    starts_from:str = 'commander'
+
     def __init__(self, route_type:str) -> None:
         """ Initialize the plotter. """
         self.frame:th.Frame|None = None
@@ -125,10 +128,15 @@ class Plotter(ABC):
         """ The destination menu's systems, filling this hop's own entry """
         ac.set_menu({s: [Context.ui.set_entry, ac] for s in self._sys_menu('dest')})
 
+    def start(self) -> str:
+        """ Where a route of this plotter starts unless the commander types another source; '' when unknown """
+        return Context.router.carrier_location if self.starts_from == 'carrier' else Context.router.system
+
     def _create_source(self, parent:th.Frame, row:int, col:int, add_cmd=None) -> None:
         """Create source system autocompleter widget."""
         self.src_ac = self._create_system_entry(parent, row, col, lbls["source_system"], tts["source_system"],
-                                                name="source_ac", menu=self._sys_menu('src'), initial=Context.router.src, add_cmd=add_cmd)
+                                                name="source_ac", menu=self._sys_menu('src'),
+                                                initial=self.start() or Context.router.src, add_cmd=add_cmd)
 
     def _create_dest(self, parent:th.Frame, row:int, col:int, placeholder:str = '') -> None:
         """Create destination system autocompleter widget."""
@@ -1140,6 +1148,8 @@ class TouristPlotter(Plotter):
 class FleetCarrierPlotter(Plotter):
     """Plotter for /api/fleetcarrier/route"""
 
+    starts_from:str = 'carrier'
+
     def create_frame(self, parent:th.Frame) -> th.Frame:
         """Create the fleet carrier plotter frame."""
         plot_fr:th.Frame = th.Frame(parent, width=Context.ui.frwidth)
@@ -1359,6 +1369,7 @@ class BoxelPlotter(Plotter):
         Context.route = Route(hdrs, rte)
         Context.route.offset = 0
         if not Context.route.fleetcarrier:
+            Context.route.offset = -1 # until we're found on the route the next waypoint is its first system
             Context.route.update_route(0, Context.router.system)
         Context.ui.show_frame('Route')
         Context.overlay.update_overlays()

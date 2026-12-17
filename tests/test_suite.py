@@ -455,6 +455,113 @@ class TestRouteNavigation:
         assert harness.plugin.route.offset == 0
         assert harness.plugin.route.next_stop() == 'Bleae Thua RX-L d7-28'
 
+    def test_between_waypoints_keeps_waypoint(self, harness:TestHarness) -> None:
+        """A jump to a system between two waypoints keeps the next waypoint, shown and copied alike."""
+        self._import(harness, "neutron-Bleae-Smojue.csv")
+        self._jump(harness, 'Bleae Thua NI-B b27-5')
+
+        self._jump(harness, 'Apurui') # not a row: a neutron route only lists its waypoints
+
+        assert harness.plugin.route.offset == 0
+        assert harness.plugin.route.next_system() == 'Bleae Thua RX-L d7-28'
+        assert harness.plugin.ui.waypoint_btn.cget('text').startswith('Bleae Thua RX-L d7-28')
+        harness.clipboard.clear()
+        harness.plugin.ui.waypoint_btn.invoke()
+        assert harness.clipboard.get() == 'Bleae Thua RX-L d7-28'
+
+    def test_next_button_between_waypoints(self, harness:TestHarness) -> None:
+        """The next button after a jump between waypoints moves on from the current waypoint, not from the start."""
+        self._import(harness, "neutron-Bleae-Smojue.csv")
+        self._jump(harness, 'Bleae Thua NI-B b27-5')
+        self._jump(harness, 'Apurui')
+
+        harness.plugin.ui.waypoint_next_btn.obj.invoke() # one click: the themed wrapper's invoke() runs both of its widgets
+
+        assert harness.plugin.route.offset == 1
+        assert harness.plugin.route.next_system() == 'Bleae Thua ZJ-I d9-101'
+
+    def test_arrival_after_leg_copies_next(self, harness:TestHarness) -> None:
+        """Reaching a waypoint after jumps between waypoints copies the one after it."""
+        self._import(harness, "neutron-Bleae-Smojue.csv")
+        self._jump(harness, 'Bleae Thua NI-B b27-5')
+        self._jump(harness, 'Apurui')
+        harness.clipboard.clear()
+
+        self._jump(harness, 'Bleae Thua RX-L d7-28')
+
+        assert harness.plugin.route.offset == 1
+        assert harness.clipboard.get() == 'Bleae Thua ZJ-I d9-101'
+
+    def test_waypoint_case_insensitive(self, harness:TestHarness) -> None:
+        """A waypoint is found whatever the case of the journal's system name."""
+        self._import(harness, "neutron-Bleae-Smojue.csv")
+
+        self._jump(harness, 'BLEAE THUA RX-L D7-28')
+
+        assert harness.plugin.route.offset == 1
+
+    def test_body_route_arrival_keeps_first_body(self, harness:TestHarness) -> None:
+        """Reaching a system of a body route leaves its first body as the next stop."""
+        self._import(harness, "riches-Apurui-M23.csv")
+
+        self._jump(harness, 'HIP 89264')
+
+        assert harness.plugin.route.offset == -1
+        assert harness.plugin.route.next_stop() == 'HIP 89264 6'
+
+    def test_body_route_next_system_after_bodies(self, harness:TestHarness) -> None:
+        """After the bodies of a system, reaching the next system leaves its first body as the next stop."""
+        self._import(harness, "riches-Apurui-M23.csv")
+        self._jump(harness, 'HIP 89264')
+        for _ in range(3): self._chat(harness, 'next')
+
+        self._jump(harness, 'Swoilz DN-E b4-5')
+
+        assert harness.plugin.route.offset == 2
+        assert harness.plugin.route.next_stop() == 'Swoilz DN-E b4-5 A 6'
+
+    def test_body_route_keeps_bodies_done(self, harness:TestHarness) -> None:
+        """Finding the system again while among its bodies, at startup for one, keeps the bodies done."""
+        hdrs = ['System Name', 'Body', 'Jumps']
+        route = Route(hdrs, [['Sol', 'Sol 1', 0], ['Deciat', 'Deciat 1', 1], ['Deciat', 'Deciat 4 a', 0], ['Deciat', 'Deciat 6', 0]], 1)
+
+        route.update_route(0, 'Deciat')
+
+        assert route.offset == 1
+        assert route.next_stop_display() == 'Deciat 4 a'
+
+    def test_body_route_jump_copies_next_system(self, harness:TestHarness) -> None:
+        """Reaching a system of a body route copies the next system to jump to, not the one we're in."""
+        self._import(harness, "riches-Apurui-M23.csv")
+        harness.clipboard.clear()
+
+        self._jump(harness, 'HIP 89264')
+
+        assert harness.clipboard.get() == 'Swoilz DN-E b4-5'
+
+    def test_trade_route_jump_copies_next_system(self, harness:TestHarness) -> None:
+        """Reaching a hop of a trade route with several commodities copies the next hop's system."""
+        hdrs = ['System Name', 'Station Name', 'Commodity', 'Amount', 'Profit', 'Jumps']
+        harness.plugin.route = Route(hdrs, [['Sol', 'Abraham Lincoln', 'Gold', 100, 1000, 0],
+                                            ['Deciat', 'Garay Terminal', 'Silver', 100, 900, 1],
+                                            ['Deciat', 'Garay Terminal', 'Palladium', 50, 800, 0],
+                                            ['Apurui', 'Malzberg Vision', 'Gold', 100, 1000, 1]], 0)
+        harness.clipboard.clear()
+
+        self._jump(harness, 'Deciat')
+
+        assert harness.clipboard.get() == 'Apurui'
+
+    def test_body_route_galaxy_map_copies_next_system(self, harness:TestHarness) -> None:
+        """Opening the galaxy map among the bodies of a system copies the next system to jump to."""
+        self._import(harness, "riches-Apurui-M23.csv")
+        self._jump(harness, 'HIP 89264')
+        harness.clipboard.clear()
+
+        harness.fire_event({"event": "Music", "MusicTrack": "GalaxyMap"})
+
+        assert harness.clipboard.get() == 'Swoilz DN-E b4-5'
+
     def test_start_of_route(self, harness:TestHarness) -> None:
         """!nd previous at the start of the route doesn't move further back."""
         self._import(harness, "neutron-Bleae-Smojue.csv")
@@ -560,8 +667,78 @@ class TestRouteNavigation:
         assert int(harness.plugin.route.total_dist()) == 16458
 
 
+class TestPrefs:
+    """ Plugin options read from EDMC's config. """
+
+    def test_unsaved_options_take_their_default(self, harness:TestHarness) -> None:
+        """ An option never saved in the settings is on or off as its checkbox shows it, not None. """
+        for name in ('copy_on_jump', 'copy_on_galmap', 'local_router'):
+            harness.config.delete(f"{harness.plugin.plugin_name}_{name}")
+
+        harness.plugin.prefs._load_prefs()
+
+        assert harness.plugin.prefs.copy_on_jump is True
+        assert harness.plugin.prefs.copy_on_galmap is True
+        assert harness.plugin.prefs.local_router is False
+
+    def test_galaxy_map_copy_turned_off(self, harness:TestHarness) -> None:
+        """ With its option off, opening the galaxy map leaves the clipboard alone. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
+        harness.config.set(f"{harness.plugin.plugin_name}_copy_on_galmap", False)
+        harness.plugin.prefs._load_prefs()
+        harness.clipboard.clear()
+
+        harness.fire_event({"event": "Music", "MusicTrack": "GalaxyMap"})
+
+        assert harness.clipboard.get() == ''
+
+
 class TestShipLoadout:
     """Test ship loadout and switching."""
+
+    def test_refit_updates_current_ship(self, harness:TestHarness) -> None:
+        """ A new loadout for the ship we're in replaces the old one, in use and when saved. """
+        harness.play_sequence('loadout')
+        router = harness.plugin.router
+        old_mass:float = router.ship.base_mass
+
+        harness.fire_event({**router.ship.loadout, 'event': 'Loadout', 'UnladenMass': router.ship.loadout['UnladenMass'] + 100})
+
+        assert router.ship.base_mass == pytest.approx(old_mass + 100)
+        assert harness.plugin.ui.get_item('Neutron', 'range_entry') == str(router.ship.get_range(router.cargo))
+
+        router.save()
+        router.ship = None # read it back from its file
+        saved = router.load_ship(router.ship_id)
+        assert saved is not None and saved.base_mass == pytest.approx(old_mass + 100)
+
+    def test_same_loadout_keeps_ship(self, harness:TestHarness, monkeypatch) -> None:
+        """ The loadout the game sends again and again for the ship we're in, its fit unchanged, changes nothing. """
+        harness.play_sequence('loadout')
+        router = harness.plugin.router
+        ship = router.ship
+        calls:list = []
+        monkeypatch.setattr(harness.plugin.ui, 'switch_ship', lambda s: calls.append('switch'))
+        monkeypatch.setattr(router, 'save_ship', lambda s: calls.append('save'))
+        modules:list = [{**m, 'Health': 0.5} for m in ship.loadout['Modules']]
+
+        harness.fire_event({**ship.loadout, 'event': 'Loadout', 'Modules': modules, 'HullHealth': 0.5})
+
+        assert router.ship is ship
+        assert calls == []
+
+    def test_engineering_refit_updates_ship(self, harness:TestHarness) -> None:
+        """ Engineering a module is a refit: the new loadout replaces the old one. """
+        harness.play_sequence('loadout')
+        router = harness.plugin.router
+        ship = router.ship
+        modules:list = [{**m, 'Engineering': {'BlueprintName': 'Misc_LightWeight', 'Level': 1, 'Quality': 0.5}}
+                        if m['Slot'] == 'Armour' else m for m in ship.loadout['Modules']]
+
+        harness.fire_event({**ship.loadout, 'event': 'Loadout', 'Modules': modules})
+
+        assert router.ship is not ship
+        assert router.ship.loadout['Modules'] == modules
 
     def test_bad_event(self, harness:TestHarness) -> None:
         """Test bad loadout event."""
@@ -2129,6 +2306,49 @@ class TestUIFunctions:
         harness.fire_event({"timestamp": "2026-11-03T00:00:00Z", "event": "FSDJump", "StarSystem": "Deciat"})
 
         assert ac.menu.entrycget(4, 'label') == 'Deciat'
+
+    def test_opening_plotters_prefills_current_system(self, harness:TestHarness) -> None:
+        """ Opening the plotters puts the current system in every source field; switching between them keeps a typed one. """
+        ui = harness.plugin.ui
+        harness.plugin.router.system = 'Apurui'
+        ui.show_frame('Neutron')
+        assert ui.get_item('Neutron', 'source_ac') == 'Apurui'
+        assert ui.get_item('Galaxy', 'source_ac') == 'Apurui'
+
+        ui.plot_frames['Neutron'].nametowidget('source_ac').set_text('Sol', False)
+        ui.show_frame('Galaxy')
+        assert ui.get_item('Galaxy', 'source_ac') == 'Sol'
+
+    def test_jump_moves_untouched_source(self, harness:TestHarness) -> None:
+        """ A jump moves a source field still on the previous system, but not one holding a system that was typed. """
+        ui = harness.plugin.ui
+        harness.fire_event({"timestamp": "2026-11-03T00:00:00Z", "event": "FSDJump", "StarSystem": "Apurui"})
+        ui.show_frame('Neutron')
+        assert ui.get_item('Neutron', 'source_ac') == 'Apurui'
+
+        harness.fire_event({"timestamp": "2026-11-03T00:01:00Z", "event": "FSDJump", "StarSystem": "Deciat"})
+        assert ui.get_item('Neutron', 'source_ac') == 'Deciat'
+
+        ui.plot_frames['Neutron'].nametowidget('source_ac').set_text('Sol', False)
+        harness.fire_event({"timestamp": "2026-11-03T00:02:00Z", "event": "FSDJump", "StarSystem": "Shinrarta Dezhra"})
+        assert ui.get_item('Neutron', 'source_ac') == 'Sol'
+
+    def test_fleet_carrier_source_starts_from_carrier(self, harness:TestHarness) -> None:
+        """ The fleet carrier plotter starts from the carrier: opening the plotters, switching to it or a jump keep it there. """
+        ui = harness.plugin.ui
+        harness.plugin.router.carrier_location = 'Deciat'
+        harness.fire_event({"timestamp": "2026-11-03T00:00:00Z", "event": "FSDJump", "StarSystem": "Apurui"})
+
+        ui.show_frame('Neutron')
+        assert ui.get_item('Neutron', 'source_ac') == 'Apurui'
+        assert ui.get_item('FleetCarrier', 'source_ac') == 'Deciat'
+
+        ui.show_frame('FleetCarrier')
+        assert ui.get_item('FleetCarrier', 'source_ac') == 'Deciat'
+
+        harness.fire_event({"timestamp": "2026-11-03T00:01:00Z", "event": "FSDJump", "StarSystem": "Sol"})
+        assert ui.get_item('FleetCarrier', 'source_ac') == 'Deciat'
+        assert ui.get_item('Neutron', 'source_ac') == 'Sol'
 
     def test_query_station_names(self, harness:TestHarness) -> None:
         """ Formats each typeahead result as "System / Station" for the combined input field. """

@@ -124,7 +124,7 @@ A neutron plotter from [EDGIS](https://edgis.elitedangereuse.fr/), the Elite Dan
 
 - *Ship Range* and *Supercharge Multiplier* are pre-filled for your current ship: 6x for ships with the MkII FSD, 4x for others.
 
-- *Ship* is optional. With one, EDGIS checks the fuel of every jump against the ship's loadout and cargo: the route gets *Fuel Left* and *Refuel* columns, and EDGIS adds the scoop stops needed so the route never strands you. Without a ship the route has no fuel information.
+- *Ship* is optional. With one, EDGIS checks the fuel of every jump against the ship's loadout and cargo: the route gets *Fuel Left* and *Refuel* columns, and EDGIS adds the scoop stops the route needs. Should the ship still run out of fuel or meet a jump beyond its range, the plot fails and says where. Without a ship the route has no fuel information.
 
 - EDGIS also boosts from secondary neutron stars within 500 ls of arrival, as its website does.
 

@@ -403,7 +403,9 @@ errs:dict = {
     "boxel_impossible": "Invalid mass code",
     "no_catalogue": "Couldn't get the engineering blueprints from Spansh",
     "no_plan": "Nothing to engineer: choose some blueprints in the plan first",
-    "no_engineers": "No unlocked engineers in that region"
+    "no_engineers": "No unlocked engineers in that region",
+    "edgis_stranded": "EDGIS: this ship would run out of fuel{at} on this route. Fit a fuel scoop or carry less cargo",
+    "edgis_over_range": "EDGIS: a jump{at} is beyond this ship's range with its fuel and cargo"
 }
 
 cnf:dict = {

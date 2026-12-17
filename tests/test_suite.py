@@ -1275,6 +1275,26 @@ class TestPlotMethods:
         assert [r[route.colind('Refuel')] for r in route.route] == [False, True, False]
         assert [r[route.colind('Fuel Left')] for r in route.route] == [32.0, 29.5, 27.0]
 
+    @pytest.mark.parametrize("fuel, message", [
+        ({'safe': False, 'stranded': True, 'stranded_at': 'HIP 69328', 'over_range': False},
+         "EDGIS: this ship would run out of fuel at HIP 69328 on this route. Fit a fuel scoop or carry less cargo"),
+        ({'safe': False, 'stranded': False, 'over_range': True, 'over_range_at': None},
+         "EDGIS: a jump is beyond this ship's range with its fuel and cargo"),
+    ])
+    def test_edgis_unsafe_route_refused(self, harness:TestHarness, fuel:dict, message:str) -> None:
+        """ A route EDGIS says would strand the ship isn't shown: the plot fails with where and why. """
+        harness.play_sequence('loadout')
+        _respond('post', 200, {'source': 'Sol', 'straight_line_ly': 100.0, 'fuel': {'tank_size': 32.0, **fuel}, 'jumps': [
+            {'system': 'HIP 69328', 'x': 1.0, 'y': 0.0, 'z': 0.0, 'type': 'regular', 'distance_jumped': 50.0, 'distance_left': 0.0,
+             'fuel_in_tank': 0.0, 'fuel_used': 2.5, 'must_refuel': False}]})
+
+        harness.plugin.router.plot_route('EDGIS', {'from': 'Sol', 'to': 'HIP 69328', 'range': '50', 'supercharge': 4, 'cargo': 0,
+                                                   'ship': harness.plugin.router.ship_id})
+        _wait_plot(harness)
+
+        assert harness.plugin.route.route == []
+        assert harness.plugin.ui.error_lbl['text'] == message
+
     def test_edgis_error_shows_its_message(self, harness:TestHarness) -> None:
         """ EDGIS's own message for a failed plot is the one shown. """
         _respond('post', 404, {'detail': 'System not found: Nowhere'})

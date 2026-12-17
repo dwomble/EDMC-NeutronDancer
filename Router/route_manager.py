@@ -485,8 +485,10 @@ class Router():
             self.plot_error(which, params, self._edgis_error(resp))
             return None
         fuel:dict = data.get('fuel') or {}
-        if fuel.get('stranded') or fuel.get('over_range'):
-            Debug.logger.warning(f"EDGIS route may strand: {fuel}")
+        if fuel.get('stranded') or fuel.get('over_range') or fuel.get('safe') is False:
+            Debug.logger.warning(f"EDGIS route strands the ship: {fuel}")
+            self.plot_error(which, params, self._edgis_unsafe(fuel))
+            return None
 
         src:dict = data.get('source_coords') or {}
         rows:list = [{'system': data.get('source') or params['from'], 'distance_jumped': 0,
@@ -507,6 +509,14 @@ class Router():
         for i, row in enumerate(rows):
             row['neutron_star'] = i < len(jumps) and jumps[i].get('type') == 'boost'
         return rows
+
+
+    def _edgis_unsafe(self, fuel:dict) -> str:
+        """ Why EDGIS's route isn't safe to fly: the ship runs dry, or a jump is beyond its range, where EDGIS says """
+        over:bool = bool(fuel.get('over_range')) and not fuel.get('stranded')
+        at = fuel.get('over_range_at' if over else 'stranded_at')
+        name = (at.get('system') or at.get('name')) if isinstance(at, dict) else at if isinstance(at, str) else None
+        return errs['edgis_over_range' if over else 'edgis_stranded'].format(at=f" at {name}" if name else "")
 
 
     def _edgis_error(self, resp:Response) -> str|Response:

@@ -500,6 +500,36 @@ class TestRouteNavigation:
 
         assert harness.plugin.route.offset == 1
 
+    def test_body_route_arrival_keeps_first_body(self, harness:TestHarness) -> None:
+        """Reaching a system of a body route leaves its first body as the next stop."""
+        self._import(harness, "riches-Apurui-M23.csv")
+
+        self._jump(harness, 'HIP 89264')
+
+        assert harness.plugin.route.offset == -1
+        assert harness.plugin.route.next_stop() == 'HIP 89264 6'
+
+    def test_body_route_next_system_after_bodies(self, harness:TestHarness) -> None:
+        """After the bodies of a system, reaching the next system leaves its first body as the next stop."""
+        self._import(harness, "riches-Apurui-M23.csv")
+        self._jump(harness, 'HIP 89264')
+        for _ in range(3): self._chat(harness, 'next')
+
+        self._jump(harness, 'Swoilz DN-E b4-5')
+
+        assert harness.plugin.route.offset == 2
+        assert harness.plugin.route.next_stop() == 'Swoilz DN-E b4-5 A 6'
+
+    def test_body_route_keeps_bodies_done(self, harness:TestHarness) -> None:
+        """Finding the system again while among its bodies, at startup for one, keeps the bodies done."""
+        hdrs = ['System Name', 'Body', 'Jumps']
+        route = Route(hdrs, [['Sol', 'Sol 1', 0], ['Deciat', 'Deciat 1', 1], ['Deciat', 'Deciat 4 a', 0], ['Deciat', 'Deciat 6', 0]], 1)
+
+        route.update_route(0, 'Deciat')
+
+        assert route.offset == 1
+        assert route.next_stop_display() == 'Deciat 4 a'
+
     def test_start_of_route(self, harness:TestHarness) -> None:
         """!nd previous at the start of the route doesn't move further back."""
         self._import(harness, "neutron-Bleae-Smojue.csv")

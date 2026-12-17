@@ -425,14 +425,24 @@ class Route:
         return self.route[self.offset+inc][self.nc]
 
 
+    def by_body(self) -> bool:
+        """ Whether this route has a row per body, so a system can take several rows """
+        return self.colind(['Body', 'Body Name']) is not None
+
+
     def locate(self, system:str) -> int|None:
-        """ The row of this system, looking on from the current waypoint first so a route that loops back keeps its progress """
+        """
+        The row of this system, looking on from the current waypoint first so a route that loops back keeps its progress.
+        On a body route, reaching a system visits none of its bodies yet: that's the row before its first one, unless the
+        current waypoint is already one of them.
+        """
         col:int|None = self.sc if self.sc is not None else self.nc
         if col is None or not system: return None
         name:str = system.casefold()
         start:int = max(0, self.offset)
         for i in [*range(start, len(self.route)), *range(0, start)]:
-            if str(self.route[i][col]).casefold() == name: return i
+            if str(self.route[i][col]).casefold() == name:
+                return i if i == self.offset or not self.by_body() else i-1
         return None
 
 

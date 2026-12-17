@@ -530,6 +530,38 @@ class TestRouteNavigation:
         assert route.offset == 1
         assert route.next_stop_display() == 'Deciat 4 a'
 
+    def test_body_route_jump_copies_next_system(self, harness:TestHarness) -> None:
+        """Reaching a system of a body route copies the next system to jump to, not the one we're in."""
+        self._import(harness, "riches-Apurui-M23.csv")
+        harness.clipboard.clear()
+
+        self._jump(harness, 'HIP 89264')
+
+        assert harness.clipboard.get() == 'Swoilz DN-E b4-5'
+
+    def test_trade_route_jump_copies_next_system(self, harness:TestHarness) -> None:
+        """Reaching a hop of a trade route with several commodities copies the next hop's system."""
+        hdrs = ['System Name', 'Station Name', 'Commodity', 'Amount', 'Profit', 'Jumps']
+        harness.plugin.route = Route(hdrs, [['Sol', 'Abraham Lincoln', 'Gold', 100, 1000, 0],
+                                            ['Deciat', 'Garay Terminal', 'Silver', 100, 900, 1],
+                                            ['Deciat', 'Garay Terminal', 'Palladium', 50, 800, 0],
+                                            ['Apurui', 'Malzberg Vision', 'Gold', 100, 1000, 1]], 0)
+        harness.clipboard.clear()
+
+        self._jump(harness, 'Deciat')
+
+        assert harness.clipboard.get() == 'Apurui'
+
+    def test_body_route_galaxy_map_copies_next_system(self, harness:TestHarness) -> None:
+        """Opening the galaxy map among the bodies of a system copies the next system to jump to."""
+        self._import(harness, "riches-Apurui-M23.csv")
+        self._jump(harness, 'HIP 89264')
+        harness.clipboard.clear()
+
+        harness.fire_event({"event": "Music", "MusicTrack": "GalaxyMap"})
+
+        assert harness.clipboard.get() == 'Swoilz DN-E b4-5'
+
     def test_start_of_route(self, harness:TestHarness) -> None:
         """!nd previous at the start of the route doesn't move further back."""
         self._import(harness, "neutron-Bleae-Smojue.csv")

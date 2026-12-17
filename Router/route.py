@@ -81,6 +81,16 @@ class Route:
         if self.offset >= len(self.route)-1: return lbls['route_complete']
         return self.route[self.offset+1][self.sc]
 
+    def next_jump(self, here:str|None = None) -> str:
+        """
+        The system to jump to next, which goes in the clipboard: the next waypoint's, past the rows of the system we're
+        in (by default the current waypoint's), as on body and trade routes. '' when there is none left.
+        """
+        col:int|None = self.sc if self.sc is not None else self.nc
+        if self.route == [] or col is None or self.offset >= len(self.route)-1: return ''
+        if here is None: here = str(self.route[self.offset][col]) if self.offset >= 0 else ''
+        return next((r[col] for r in self.route[self.offset+1:] if str(r[col]).casefold() != here.casefold()), '')
+
     def next_stop(self) -> str:
         """ Return system name or body name of the next waypoint """
         if self.route == []: return ''

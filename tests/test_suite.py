@@ -2333,6 +2333,23 @@ class TestUIFunctions:
         harness.fire_event({"timestamp": "2026-11-03T00:02:00Z", "event": "FSDJump", "StarSystem": "Shinrarta Dezhra"})
         assert ui.get_item('Neutron', 'source_ac') == 'Sol'
 
+    def test_fleet_carrier_source_starts_from_carrier(self, harness:TestHarness) -> None:
+        """ The fleet carrier plotter starts from the carrier: opening the plotters, switching to it or a jump keep it there. """
+        ui = harness.plugin.ui
+        harness.plugin.router.carrier_location = 'Deciat'
+        harness.fire_event({"timestamp": "2026-11-03T00:00:00Z", "event": "FSDJump", "StarSystem": "Apurui"})
+
+        ui.show_frame('Neutron')
+        assert ui.get_item('Neutron', 'source_ac') == 'Apurui'
+        assert ui.get_item('FleetCarrier', 'source_ac') == 'Deciat'
+
+        ui.show_frame('FleetCarrier')
+        assert ui.get_item('FleetCarrier', 'source_ac') == 'Deciat'
+
+        harness.fire_event({"timestamp": "2026-11-03T00:01:00Z", "event": "FSDJump", "StarSystem": "Sol"})
+        assert ui.get_item('FleetCarrier', 'source_ac') == 'Deciat'
+        assert ui.get_item('Neutron', 'source_ac') == 'Sol'
+
     def test_query_station_names(self, harness:TestHarness) -> None:
         """ Formats each typeahead result as "System / Station" for the combined input field. """
         ui = harness.plugin.ui

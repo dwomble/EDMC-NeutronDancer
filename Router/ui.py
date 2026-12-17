@@ -154,15 +154,20 @@ class UI():
         self.notice.destroy()
         self.frame.update_idletasks()
 
-    def _update_item(self, which:str, type:str, value:str = "") -> None:
-        """ Update items of the given type from which source to all other plot types """
+    def _starting_from(self, kind:str) -> list[str]:
+        """ The plotters whose routes start from the commander's system, or from the carrier's """
+        return [name for name, p in self.plotters.items() if p.starts_from == kind]
+
+    def _update_item(self, which:str, type:str, value:str = "", only:list[str]|None = None) -> None:
+        """ Update items of the given type from which source to all other plot types, or only to those named """
         if which != "all":
             try:
                 sobj = self.plot_frames[which].nametowidget(type)
             except KeyError: # This plotter doesn't have this widget (e.g. Trade has no dest_ac)
                 return
             value = sobj.get()
-        for dest in self.plot_frames.values():
+        for name, dest in self.plot_frames.items():
+            if only is not None and name not in only: continue
             try:
                 obj = dest.nametowidget(type)
                 if obj == None:
@@ -197,8 +202,8 @@ class UI():
         # Figure out which frame is currently visible
         current:str|None = next((key for key, val in self.plot_frames.items() if val == self.sub_fr), None)
 
-        if current in self.plot_frames: # Update corresponding fields in other plot frames
-            self._update_item(current, "source_ac")
+        if current in self.plot_frames: # Update corresponding fields in other plot frames, sources of those starting alike
+            self._update_item(current, "source_ac", only=self._starting_from(self.plotters[current].starts_from))
             self._update_item(current, "dest_ac")
 
         match which:
@@ -213,9 +218,11 @@ class UI():
                 self.sub_fr = self.plot_frames[which]
                 self.router.set(Context.router.route_types[which])
 
-                # Opening the plotters starts from the current system; switching between them keeps what was typed
-                if current not in self.plot_frames and Context.router.system:
-                    self._update_item("all", "source_ac", Context.router.system)
+                # Opening the plotters starts from the current system, or the carrier's for a carrier route; switching
+                # between them keeps what was typed
+                if current not in self.plot_frames:
+                    for kind, start in (('commander', Context.router.system), ('carrier', Context.router.carrier_location)):
+                        if start: self._update_item("all", "source_ac", start, only=self._starting_from(kind))
 
                 # Load the local indexes while the route is being entered, so the first plot doesn't wait for them
                 if which == 'Local' and Context.router.local is None:
@@ -509,7 +516,8 @@ class UI():
     def follow_system(self, old:str|None, new:str|None) -> None:
         """ Move the source fields along with the commander, unless one holds a system they typed """
         if not new: return
-        for fr in self.plot_frames.values():
+        for name in self._starting_from('commander'):
+            fr = self.plot_frames[name]
             try:
                 ac = fr.nametowidget("source_ac")
             except KeyError: # This plotter has no source field (e.g. Trade starts from a station)

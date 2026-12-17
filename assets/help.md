@@ -255,9 +255,11 @@ This customizable format only applies to Neutron/Galaxy-type routes (and refuel-
 
 This enables management of Neutron Dancer without tabbing out of the game. Bring up a game chat window and type in `!nd` and a command. Supported commands are:
 
-- `next` – move to the next waypoint
-- `previous` (or just `prev`) – move to the previous waypoint
-- `copy` – re-insert the next waypoint into the past buffer
+- `next` – move to the next waypoint and put it in the paste buffer
+- `previous` (or just `prev`) – move to the previous waypoint and put it in the paste buffer
+- `copy` – re-insert the next waypoint into the paste buffer
+
+`next` and `previous` only fill the paste buffer when *Copy next waypoint system to clipboard after an FSD jump* is ticked in the settings. On a route through bodies the paste buffer gets the next system to jump to, after the bodies of the system you're in, and nothing is copied at the end of the route.
 
 
 ## Hotkeys

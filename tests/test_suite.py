@@ -62,6 +62,10 @@ def _plot(harness:TestHarness, plotter) -> tuple:
     if PLOTTER_SPECS[router.last_plot].url not in {c['url'] for c in mock_requests.calls[before:]}: return '', {}
     return router.last_plot, router.route_params[router.last_plot]
 
+def _router_module(harness:TestHarness):
+    """ The route manager module of the plugin this test loaded, which each test imports afresh. """
+    return sys.modules[type(harness.plugin.router).__module__]
+
 def _queue_notices(text:str) -> None:
     mock_requests.queue_response("get", mock_requests.MockResponse(status_code=200, content=text))
 
@@ -863,6 +867,36 @@ class TestExporting:
         assert os.path.exists(out)
         os.remove(out)
 
+    def test_export_keeps_names(self, harness:TestHarness, tmp_path:Path) -> None:
+        """ A route whose names go beyond ASCII is exported, and imports back the same. """
+        names:list = ['Sol', 'Côte Station', 'Jùnzhōng', 'Øresund']
+        harness.plugin.route = Route(['System Name', 'Jumps'], [[n, i] for i, n in enumerate(names)])
+        out:str = str(tmp_path / 'route.csv')
+        with patch('Router.csv.filedialog.asksaveasfilename', return_value=out):
+            assert harness.plugin.csv.write(harness.plugin.route)
+        assert harness.plugin.router.import_route(out)
+        assert [r[harness.plugin.route.sc] for r in harness.plugin.route.route] == names
+
+
+class TestSaving:
+    """ State files """
+
+    def test_failed_save_keeps_last_state(self, harness:TestHarness, tmp_path:Path, monkeypatch) -> None:
+        """ A save that fails half way leaves route.json as the last save wrote it, rather than cut short. """
+        monkeypatch.setattr(harness.plugin, 'plugin_dir', str(tmp_path))
+        router = harness.plugin.router
+        harness.plugin.route = Route(['System Name', 'Jumps'], [['Sol', 0], ['Colonia', 1]])
+        router.save()
+        files:list = list(tmp_path.rglob('route.json'))
+        assert len(files) == 1
+        last:dict = json.loads(files[0].read_text())
+
+        router.history = ['Sol', object()] # json can't write this, and fails once it has written what comes before it
+        router.save()
+
+        assert json.loads(files[0].read_text()) == last
+        assert [p.name for p in files[0].parent.iterdir() if p.suffix == '.tmp'] == []
+
 
 class TestCargo:
     """Test cargo management."""
@@ -953,6 +987,98 @@ class TestChatCommands:
         harness.fire_event(events[3])
         assert harness.plugin.ui.parent is not None
         assert harness.plugin.ui.parent.clipboard_get() == ''
+
+    def _chat(self, harness:TestHarness, command:str) -> None:
+        harness.fire_event({"event": "SendText", "To": "local", "Message": f"!nd {command}"})
+
+    def test_next_and_previous_copy(self, harness:TestHarness):
+        """ !nd next and previous put the new waypoint in the clipboard, as a jump onto a waypoint does. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Voqooe.csv")) == True
+        harness.config.set(f"{harness.plugin.plugin_name}_copy_on_jump", True)
+        harness.plugin.prefs._load_prefs()
+        harness.clipboard.clear()
+
+        self._chat(harness, 'next')
+        assert harness.clipboard.get() == 'Bleae Thua RX-L d7-28'
+
+        self._chat(harness, 'Prev ') # as a phone keyboard may send it
+        assert harness.plugin.route.next_stop() == 'Bleae Thua NI-B b27-5'
+        assert harness.clipboard.get() == 'Bleae Thua NI-B b27-5'
+
+    def test_next_without_copy_on_jump(self, harness:TestHarness):
+        """ With copying on jumps turned off, !nd next only moves. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Voqooe.csv")) == True
+        harness.config.set(f"{harness.plugin.plugin_name}_copy_on_jump", False)
+        harness.plugin.prefs._load_prefs()
+        harness.clipboard.clear()
+
+        self._chat(harness, 'next')
+
+        assert harness.plugin.route.next_stop() == 'Bleae Thua RX-L d7-28'
+        assert harness.clipboard.get() == ''
+
+    def test_copy_at_end_of_route(self, harness:TestHarness):
+        """ At the end of the route !nd copy leaves the clipboard alone rather than copying "End of the road!". """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Voqooe.csv")) == True
+        harness.plugin.route.offset = len(harness.plugin.route.route)-1
+        from Router.utils.misc import copy_to_clipboard
+        copy_to_clipboard(harness.plugin.ui.parent, 'Sol')
+
+        self._chat(harness, 'copy')
+        self._chat(harness, 'next')
+
+        assert harness.clipboard.get() == 'Sol'
+
+
+class TestClipboard:
+    """ What goes in the clipboard """
+
+    def _bodies(self, harness:TestHarness, offset:int = 0) -> Route:
+        """ A route through bodies, two of them in one system """
+        harness.plugin.route = Route(['System Name', 'Body Name', 'Jumps'],
+                                     [['Sol', 'Sol', 0], ['Achenar', 'Achenar 1', 2], ['Achenar', 'Achenar 2', 0], ['Alioth', 'Alioth 3', 3]], offset)
+        return harness.plugin.route
+
+    def test_body_route_copies_next_system(self, harness:TestHarness) -> None:
+        """ A route through bodies copies the next system to jump to, not a body nor the system we're in. """
+        route = self._bodies(harness)
+        assert route.next_jump() == 'Achenar'
+
+        harness.plugin.hotkeys.copy()
+        assert harness.clipboard.get() == 'Achenar' # not the body, Achenar 1
+
+        route.offset = 1
+        harness.plugin.hotkeys.copy()
+        assert harness.clipboard.get() == 'Alioth' # past Achenar 2, in the system we're in
+
+    def test_waypoint_button_at_end_of_route(self, harness:TestHarness) -> None:
+        """ The waypoint button copies nothing once the route is done. """
+        route = self._bodies(harness, offset=3)
+        harness.plugin.ui.update_progress()
+        harness.clipboard.clear()
+
+        harness.plugin.ui.waypoint_btn.obj.invoke()
+
+        assert route.next_stop() == 'End of the road!'
+        assert harness.clipboard.get() == ''
+
+    def test_galaxy_map_copies_once(self, harness:TestHarness) -> None:
+        """ Opening the galaxy map copies the next waypoint once: a copy made in the map stays while it's open. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Voqooe.csv")) == True
+        harness.fire_dashboard_event({"GuiFocus": edmc_data.GuiFocusNoFocus})
+        harness.clipboard.clear()
+
+        harness.fire_dashboard_event({"GuiFocus": edmc_data.GuiFocusGalaxyMap})
+        assert harness.clipboard.get() == 'Bleae Thua NI-B b27-5'
+
+        from Router.utils.misc import copy_to_clipboard
+        copy_to_clipboard(harness.plugin.ui.parent, 'Sol')
+        harness.fire_dashboard_event({"GuiFocus": edmc_data.GuiFocusGalaxyMap, "Fuel": {"FuelMain": 10.0, "FuelReservoir": 0.5}})
+        assert harness.clipboard.get() == 'Sol'
+
+        harness.fire_dashboard_event({"GuiFocus": edmc_data.GuiFocusNoFocus})
+        harness.fire_dashboard_event({"GuiFocus": edmc_data.GuiFocusGalaxyMap})
+        assert harness.clipboard.get() == 'Bleae Thua NI-B b27-5'
 
 def _synthetic_build(folder:Path, rows:list|None = None) -> dict:
     """ Indexes from synthetic dumps: by default neutrons every 200 Ly along z, with K stars every 40 Ly. """
@@ -1149,6 +1275,83 @@ class TestOverlay:
         assert 'Gold' in detail_line
         assert 'PD jc=' not in detail_line  # customizable template must not be used here
 
+    def _alert(self, harness:TestHarness) -> str:
+        """ The text of the overlay's alert frame, '' when there is none """
+        msgs:dict = harness.plugin.overlay.msgs.get('Alert', {})
+        return next((m['text'] for m in msgs.values() if 'msgid' in m), '')
+
+    def test_neutron_alert_at_the_neutron_star(self, harness:TestHarness) -> None:
+        """ "Neutron Boost Here" shows at a neutron star of the route, not at the waypoint before it. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
+
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Bleae Thua RX-L d7-28"}) # not a neutron star, the next waypoint is
+        assert self._alert(harness) == ''
+
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Bleae Thua ZJ-I d9-101"})
+        assert self._alert(harness) == "Neutron Boost Here"
+
+    def test_neutron_alert_between_waypoints(self, harness:TestHarness) -> None:
+        """ The alert goes in the systems between two waypoints, and shows again at the next neutron star. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Bleae Thua ZJ-I d9-101"})
+        assert self._alert(harness) == "Neutron Boost Here"
+
+        # A system between two waypoints
+        harness.plugin.route.update_route(0, "Bleia Eohn AA-A h0")
+        harness.plugin.overlay.update_overlays()
+        assert self._alert(harness) == ''
+
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Bleia Eohn ZL-J d10-47"})
+        assert self._alert(harness) == "Neutron Boost Here"
+        assert harness.plugin.overlay.ovfrs['Alert'].visible == True
+
+    def test_no_neutron_alert_at_destination(self, harness:TestHarness) -> None:
+        """ A neutron star at the end of the route needs no boost. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Droju QU-V d3-48"})
+        assert self._alert(harness) == "Neutron Boost Here"
+
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Smojue DR-N d6-34"})
+        assert self._alert(harness) == ''
+
+    def test_refuel_alert_at_its_system(self, harness:TestHarness) -> None:
+        """ "Refuel Here" shows in the system to refuel at, and goes once we've left it. """
+        harness.plugin.route = Route(['System Name', 'Jumps', 'Refuel'], [['Sol', 0, False], ['Alpha Centauri', 1, True], ['Barnard\'s Star', 1, False]])
+        route = harness.plugin.route
+        overlay = harness.plugin.overlay
+
+        route.update_route(0, 'Alpha Centauri')
+        overlay.update_overlays()
+        assert self._alert(harness) == "Refuel Here"
+
+        route.update_route(0, 'Luhman 16')
+        overlay.update_overlays()
+        assert self._alert(harness) == ''
+
+    def test_refuelling_clears_refuel_notice(self, harness:TestHarness) -> None:
+        """ Filling the tanks, which only Status.json reports, hides the refuel icon and alert at once. """
+        harness.play_sequence('loadout')
+        ship = harness.plugin.router.ship
+        harness.fire_dashboard_event({'Fuel': {'FuelMain': ship.tank_size - 10, 'FuelReservoir': 0.5}})
+        harness.plugin.route = Route(['System Name', 'Jumps', 'Refuel'], [['Sol', 0, False], ['Alpha Centauri', 1, True], ['Barnard\'s Star', 1, False]])
+        harness.plugin.route.update_route(0, 'Alpha Centauri')
+        ui = harness.plugin.ui
+        ui.update_progress()
+        harness.plugin.overlay.update_overlays()
+        assert str(ui.fuel_img) in str(ui.waypoint_btn.cget('image')) # Tk gives the image name in a tuple
+        assert self._alert(harness) == "Refuel Here"
+
+        harness.fire_dashboard_event({'Fuel': {'FuelMain': ship.tank_size, 'FuelReservoir': 0.5}})
+
+        assert str(ui.fuel_img) not in str(ui.waypoint_btn.cget('image'))
+        assert self._alert(harness) == ''
+
+    def test_refuel_journal_events(self, harness:TestHarness) -> None:
+        """ The journal's refuel events are left to Status.json and do nothing on their own. """
+        harness.play_sequence('loadout')
+        for event in ({"event": "RefuelAll", "Cost": 100, "Amount": 10.0}, {"event": "FuelScoop", "Scooped": 5.0, "Total": 32.0}):
+            harness.fire_event(event)
+
     def test_invalid_format(self, harness:TestHarness, monkeypatch) -> None:
         """Ensure update_overlays handles invalid progress_display format."""
 
@@ -1271,6 +1474,19 @@ class TestHotkeyCommands:
         harness.plugin.hotkeys.copy()
         assert harness.plugin.ui.parent is not None
         assert harness.plugin.ui.parent.clipboard_get() == 'Bleae Thua NI-B b27-5'
+
+    def test_next_hotkey_copies(self, harness:TestHarness) -> None:
+        """ The next and previous hotkeys put the new waypoint in the clipboard, as the chat commands do. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
+        harness.config.set(f"{harness.plugin.plugin_name}_copy_on_jump", True)
+        harness.plugin.prefs._load_prefs()
+        harness.clipboard.clear()
+
+        harness.plugin.hotkeys.next()
+        assert harness.clipboard.get() == 'Bleae Thua RX-L d7-28'
+
+        harness.plugin.hotkeys.previous()
+        assert harness.clipboard.get() == 'Bleae Thua NI-B b27-5'
 
 class TestSpanshEnrichment:
     @pytest.mark.parametrize('subtype, cls', [("G (White-Yellow) Star", "G"), ("M (Red dwarf) Star", "M"), ("L (Brown dwarf) Star", "L"),
@@ -1671,6 +1887,72 @@ class TestPlotMethods:
         _respond('post', 500, {"error": "Server error"})
         harness.plugin.router.plot_route('Neutron', {'from': 'Start', 'to': 'End', 'max_time': 1})
         _wait_plot(harness)
+
+    def test_plotter_html_error_ends_plot(self, harness:TestHarness) -> None:
+        """ An error page that isn't JSON still ends the plot: the spinner goes and the status code shows. """
+        ui = harness.plugin.ui
+        ui._show_busy_gui(True)
+        mock_requests.queue_response('post', mock_requests.MockResponse(status_code=500, content='<html>502 Bad Gateway</html>'))
+        harness.plugin.router.plot_route('Neutron', {'from': 'Start', 'to': 'End'})
+        _wait_plot(harness)
+        assert not ui.show_spinner
+        assert ui.error_lbl['text'] == '500'
+
+    @staticmethod
+    def _jumps(*names:str) -> dict:
+        return {"result": {"system_jumps": [{"system": n, "jumps": 1, "neutron_star": False} for n in names]}}
+
+    def test_spansh_job_waited_for_in_queue(self, harness:TestHarness, monkeypatch) -> None:
+        """ A job Spansh hasn't started after max_time polls is waited for, not reported as an error. """
+        monkeypatch.setattr(_router_module(harness), 'sleep', lambda s: None)
+        _respond('post', 202, {"job": "queued"})
+        for _ in range(5): _respond('get', 202, {"status": "queued"})
+        _respond('get', 200, self._jumps('Start', 'End'))
+        harness.plugin.router.plot_route('Neutron', {'from': 'Start', 'to': 'End', 'max_time': 1})
+        _wait_plot(harness)
+        assert harness.plugin.route.destination() == 'End'
+
+    def test_spansh_job_timeout(self, harness:TestHarness, monkeypatch) -> None:
+        """ A job that never ends is given up past max_time and the queue time, with an error saying so. """
+        clock = iter(range(0, 10**6, 100))
+        monkeypatch.setattr(_router_module(harness), 'sleep', lambda s: None)
+        monkeypatch.setattr(_router_module(harness), 'time', lambda: next(clock))
+        _respond('post', 202, {"job": "stuck"})
+        for _ in range(2): _respond('get', 202, {"status": "queued"})
+        harness.plugin.router.plot_route('Neutron', {'from': 'Start', 'to': 'End', 'max_time': 1})
+        _wait_plot(harness)
+        assert harness.plugin.ui.error_lbl['text'] == _router_module(harness).errs['plot_timeout']
+
+    def test_replaced_plot_keeps_new_route(self, harness:TestHarness, monkeypatch) -> None:
+        """ A plot cancelled while Spansh works on it, then replaced, neither overwrites the new route nor shows an error. """
+        router = harness.plugin.router
+        session = harness.plugin.session
+        get = session.get
+        entered, release = threading.Event(), threading.Event()
+        def slow_get(url:str, **kwargs):
+            if not url.endswith('/old'): return get(url, **kwargs)
+            entered.set()
+            release.wait(THREAD_TIMEOUT)
+            return mock_requests.MockResponse(status_code=200, json_data=self._jumps('Sol', 'Old'))
+        monkeypatch.setattr(session, 'get', slow_get)
+
+        _respond('post', 202, {"job": "old"})
+        router.plot_route('Neutron', {'from': 'Sol', 'to': 'Old'})
+        assert entered.wait(THREAD_TIMEOUT)
+        harness.plugin.ui.show_frame('Neutron') # the busy frame's Cancel
+
+        before:set = set(threading.enumerate())
+        _respond('post', 202, {"job": "new"})
+        _respond('get', 200, self._jumps('Sol', 'New'))
+        router.plot_route('Neutron', {'from': 'Sol', 'to': 'New'})
+        for t in set(threading.enumerate()) - before: harness.wait_for_thread(t, THREAD_TIMEOUT)
+        assert harness.plugin.route.destination() == 'New'
+
+        harness.plugin.ui.error_lbl['text'] = ''
+        release.set()
+        _wait_plot(harness)
+        assert harness.plugin.route.destination() == 'New'
+        assert harness.plugin.ui.error_lbl['text'] == ''
 
     def test_neutron_plotter_calls_plot_route(self, harness:TestHarness) -> None:
         """Regression: NeutronPlotter.plot() must actually invoke Context.router.plot_route()."""

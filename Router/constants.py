@@ -379,6 +379,7 @@ errs:dict = {
     "required_version": "This plugin requires EDMC version 4.0 or later.",
     "invalid_range": "Invalid range",
     "no_response": "No response from server",
+    "plot_timeout": "The server is taking too long, please try again later.",
     "no_file": "No file selected",
     "no_route": "No current route",
     "empty_file": "File is empty or doesn't have a header row",

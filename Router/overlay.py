@@ -114,16 +114,13 @@ class Overlay():
 
         self.update_frame('Default', message)
 
+        # The alerts are about the system we're in: none between two waypoints, and the last one goes once it's done
         full:bool = Context.router.ship is not None and Context.router.ship.fuel_full
-        if Context.route.refuel(full):
+        if Context.route.at_waypoint() and Context.route.refuel(full):
             self.display_alert(ovr["refuel"])
-            return
-
-        if Context.route.is_neutron() == True:
-            Context.overlay.display_alert(ovr["neutron"])
-            return
-
-        if Context.route.refuel(full) and full and not Context.route.is_neutron():
+        elif Context.route.boost_here():
+            self.display_alert(ovr["neutron"])
+        else:
             self.clear_frame("Alert")
 
 
@@ -147,7 +144,7 @@ class Overlay():
 
     def display_alert(self, message:str = '') -> None:
         """ Display an alert message """
-        self.show_frame('Alert')
+        self.ovfrs['Alert'].visible = True # Clearing the last alert hid the frame
         self.update_frame('Alert', [{'size': 'large', 'text' : message}])
 
 

@@ -12,7 +12,6 @@ import edmc_data # type: ignore
 from Router.constants import GH_USER, GH_PROJECT, GH_MAIN, NAME, TITLE, DATA_DIR, errs, CarrierStates
 from Router.utils.debug import Debug, catch_exceptions
 from Router.utils.updater import Notices, Updater, read_version_file
-from Router.utils.misc import copy_to_clipboard
 
 from Router.context import Context
 from Router.route_manager import Router
@@ -129,11 +128,11 @@ def journal_entry(cmdr:str, is_beta:bool, system:str, station:str, entry:dict, s
             copy_to_clipboard(Context.ui.parent, Context.route.next_jump(system))
         case 'ShipyardSwap':
             Context.router.swap_ship(entry.get('ShipID', ''))
-        case 'SendText':
+        case 'SendText' if Context.route.route != []:
             if entry.get('Message', '').startswith("!nd "):
-                match entry.get('Message', '')[4:]:
+                match entry.get('Message', '')[4:].strip().lower():
                     case "prev" | "previous":
-                        Context.router.update_route(-1)
+                        Context.router.update_route(-1, copy=True)
                     case "next":
                         Context.router.update_route(1)
                     case _ if Context.route.next_jump(system):

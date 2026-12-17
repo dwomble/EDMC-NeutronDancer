@@ -1,3 +1,5 @@
+import json
+
 from .utils.debug import Debug
 from .utils.misc import get_by_path
 from .context import Context
@@ -122,6 +124,17 @@ class Ship:
         mass:float = self.base_mass + fuel + cargo
         used:float = min(self.max_fuel_per_jump, self.fuel_multiplier * (reach * mass * scale / self.optimal_mass) ** self.fuel_power)
         return used if used <= fuel else float('inf')
+
+
+    def fit(self) -> tuple:
+        """
+        What a refit changes: the modules with their engineering, the range, multiplier, tank and mass worked out from
+        them, and the name, which the ship list shows. Health, ammunition and the like change without a refit.
+        """
+        modules:list = sorted((m.get('Slot', ''), str(m.get('Item', '')).lower(), json.dumps(m.get('Engineering', {}), sort_keys=True))
+                              for m in self.loadout.get('Modules', []))
+        return (self.name, tuple(modules), self.range, self.supercharge_multiplier, self.tank_size, self.internal_tank_size,
+                self.base_mass)
 
 
     @property

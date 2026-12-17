@@ -1,5 +1,11 @@
 # EDMC-NeutronDancer Changelog
 
+## Unreleased
+
+### Changes
+
+* Copying the next waypoint to the clipboard after a jump is now on for everyone who never saved the plugin's settings, as its checkbox already showed it; untick it in the settings to turn it off
+
 ## v4.0.0 2026-12-04
 
 ### New Features

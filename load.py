@@ -105,12 +105,17 @@ def journal_entry(cmdr:str, is_beta:bool, system:str, station:str, entry:dict, s
             if Context.route.route != [] and not Context.route.fleetcarrier:
                 Context.route.update_route(0, system)
                 Context.route.jumps = []
+                Context.ui.update_progress()
+                Context.overlay.update_overlays()
         case 'FSDJump' | 'Location' | 'SupercruiseExit' if entry.get('StarSystem', system) != Context.router.system:
-            at_next:bool = entry['event'] == 'FSDJump' and entry.get('StarSystem', system) == Context.route.next_system()
+            arrived:str = entry.get('StarSystem', system)
             Context.router.jumped(system, entry)
-            if (at_next and Context.route.jumps_remaining() and getattr(Context.prefs, 'copy_on_jump', False)):
-                Debug.logger.info(f"Jumped to {system}, copying next waypoint: {Context.route.next_jump()}")
-                Context.router.copy_next()
+            # Reaching a waypoint's system puts the next system to jump to in the clipboard
+            nxt:str = Context.route.next_jump(arrived)
+            if (entry['event'] == 'FSDJump' and nxt and Context.route.locate(arrived) is not None
+                    and getattr(Context.prefs, 'copy_on_jump', True)):
+                Debug.logger.info(f"Jumped to {arrived}, copying next waypoint: {nxt}")
+                copy_to_clipboard(Context.ui.parent, nxt)
         case 'CarrierJumpRequest' | 'CarrierLocation' | 'CarrierJumpCancelled' | 'CarrierStats':
             Context.router.carrier_event(entry)
         case 'Loadout':
@@ -118,8 +123,9 @@ def journal_entry(cmdr:str, is_beta:bool, system:str, station:str, entry:dict, s
             Context.ui.plotters['Engineer'].update_summary()
         case 'EngineerProgress':
             Context.router.engineer_progress(entry)
-        case 'Music' if entry.get('MusicTrack', '') == 'GalaxyMap' and Context.ui.parent and Context.route.jumps_remaining():
-            Context.router.copy_next()
+        case 'Music' if entry.get('MusicTrack', '') == 'GalaxyMap' and Context.ui.parent and Context.route.jumps_remaining() \
+                and getattr(Context.prefs, 'copy_on_galmap', True) and Context.route.next_jump(system):
+            copy_to_clipboard(Context.ui.parent, Context.route.next_jump(system))
         case 'ShipyardSwap':
             Context.router.swap_ship(entry.get('ShipID', ''))
         case 'SendText' if Context.route.route != []:
@@ -128,9 +134,11 @@ def journal_entry(cmdr:str, is_beta:bool, system:str, station:str, entry:dict, s
                     case "prev" | "previous":
                         Context.router.update_route(-1, copy=True)
                     case "next":
-                        Context.router.update_route(1, copy=True)
-                    case _:
-                        Context.router.copy_next()
+                        Context.router.update_route(1)
+                    case _ if Context.route.next_jump(system):
+                        copy_to_clipboard(Context.ui.parent, Context.route.next_jump(system))
+        case 'Refueling': # Read fuel from Status.json
+            Context.router.fuel_event(state)
         case 'Shutdown':
             if Context.route.route != []: Context.route.jumps = []
             Context.router.save()
@@ -143,7 +151,9 @@ def journal_entry(cmdr:str, is_beta:bool, system:str, station:str, entry:dict, s
             Context.router.add_loadout(loadout)
 
     if system != Context.router.system:
+        previous:str|None = Context.router.system
         Context.router.system = system
+        Context.ui.follow_system(previous, system)
         for p in Context.ui.plotters.values(): p.refresh_menus()
 
     cargo:int = sum(state.get('Cargo', {}).values())
@@ -177,15 +187,12 @@ def make_loadout(state:dict) -> dict:
 
 @catch_exceptions
 def dashboard_entry(cmdr:str, is_beta:bool, entry:dict) -> None:
-    if Context.router and 'FuelMain' in entry.get('Fuel', {}):
-        Context.router.fuel_event(entry['Fuel']['FuelMain'])
+    if Context.router and Context.router.ship and 'FuelMain' in entry.get('Fuel', {}):
+        Context.router.ship.fuel = entry['Fuel']['FuelMain']
 
-    # Status.json changes many times while the galaxy map is open: only opening it copies, so a copy made there stays
-    focus:int|None = entry.get("GuiFocus")
-    opened:bool = focus == edmc_data.GuiFocusGalaxyMap and Context.router is not None and Context.router.gui_focus != focus
-    if Context.router is not None and focus is not None: Context.router.gui_focus = focus
-    if opened and Context.route.jumps_remaining():
-        Context.router.copy_next()
+    if Context.ui.parent and Context.route.jumps_remaining() and entry.get("GuiFocus") == edmc_data.GuiFocusGalaxyMap \
+            and getattr(Context.prefs, 'copy_on_galmap', True) and Context.route.next_jump(Context.router.system):
+        copy_to_clipboard(Context.ui.parent, Context.route.next_jump(Context.router.system))
 
     if Context.overlay:
         Context.overlay.dashboard_entry(cmdr, is_beta, entry)

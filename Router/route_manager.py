@@ -150,14 +150,27 @@ class Router():
         if ship.base_mass == 0.0:
             Debug.logger.error(f"Ship {ship.name} has no base mass, cannot add loadout")
             return
+
+        # The game sends the loadout of the ship we're in far more often than it's refitted: keep the one we have unless
+        # its fit changed
+        if self.ship and ship.id == self.ship.id == self.ship_id and ship.fit() == self.ship.fit():
+            Debug.logger.debug(f"Loadout of {ship.name} unchanged")
+            return
+
         if self.ship and ship.id == self.ship.id: ship.fuel = self.ship.fuel
         saved:Ship|None = self.load_ship(ship.id)
         if saved: ship.plan = saved.plan
         self.save_ship(ship)
 
-        # If we always get a swap_ship() when switching this will be redundant.
-        if not ship.id or ship.id == self.ship_id:
+        # The ship we're in was refitted: use its new loadout from now on, or the old one gets saved back over it
+        if ship.id == self.ship_id:
+            self.ship = ship
+            self.shiplist[ship.id] = ship.name
+            if getattr(Context, 'ui', None) is not None and hasattr(Context.ui, 'switch_ship'):
+                Context.ui.switch_ship(ship)
             return
+
+        # If we always get a swap_ship() when switching this will be redundant.
         self.swap_ship(ship.id)
 
 
@@ -178,10 +191,11 @@ class Router():
         if Context.router.system == Context.route.destination():
             self._store_history()
 
-        if Context.route.update_route(0, entry.get('StarSystem', system)) > 0:
-            Debug.logger.debug(f"Updating route {system} {Context.route.get_waypoint()}")
-            Context.ui.update_progress()
-            Context.overlay.update_overlays()
+        # Refresh even when the offset doesn't move, so the waypoint shown is always the one a copy puts in the clipboard
+        Context.route.update_route(0, entry.get('StarSystem', system))
+        Debug.logger.debug(f"Updating route {system} {Context.route.get_waypoint()}")
+        Context.ui.update_progress()
+        Context.overlay.update_overlays()
 
 
     def update_route(self, i:int, copy:bool = False) -> None:
@@ -457,9 +471,12 @@ class Router():
             Context.route = Route(hdrs, rte, navroute=navroute, type=type, shipname=self.menu_ship.name if self.menu_ship else "")
             Context.route.offset = 0
 
+            # Until we're found on the new route the next waypoint is its first system
             if Context.route.fleetcarrier and self.carrier_location != '':
+                Context.route.offset = -1
                 Context.route.update_route(0, self.carrier_location)
             if not Context.route.fleetcarrier:
+                Context.route.offset = -1
                 Context.route.update_route(0, self.system)
 
             Context.ui.show_frame('Route')

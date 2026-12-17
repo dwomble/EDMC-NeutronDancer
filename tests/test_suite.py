@@ -1048,6 +1048,7 @@ class TestClipboard:
         assert harness.clipboard.get() == 'Achenar' # not the body, Achenar 1
 
         route.offset = 1
+        harness.plugin.router.system = 'Achenar'
         harness.plugin.hotkeys.copy()
         assert harness.clipboard.get() == 'Alioth' # past Achenar 2, in the system we're in
 

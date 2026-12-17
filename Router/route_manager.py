@@ -209,9 +209,9 @@ class Router():
         if copy and getattr(Context.prefs, 'copy_on_jump', True): self.copy_next()
 
 
-    def copy_next(self) -> None:
-        """ Put the next system to jump to in the clipboard; nothing at the end of the route """
-        system:str = Context.route.next_jump()
+    def copy_next(self, here:str|None = None) -> None:
+        """ Put the next system to jump to from here, by default the current system, in the clipboard; nothing at the end of the route """
+        system:str = Context.route.next_jump(here or self.system or None)
         if system and Context.ui.parent: copy_to_clipboard(Context.ui.parent, system)
 
 

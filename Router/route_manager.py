@@ -470,7 +470,7 @@ class Router():
         """ Plot with EDGIS in one request, as rows of every jump after the source's; None once an error is shown """
         body:dict = {'from': params['from'], 'to': params['to'], 'range': float(params['range']),
                      'supercharge': params.get('supercharge', 4), 'cargo': params.get('cargo', 0)}
-        ship:Ship|None = self.load_ship(params['ship']) if params.get('ship') else None
+        ship:Ship|None = self.load_ship(params['ship']) if params.get('ship') and params.get('fuel', True) else None
         if ship and ship.loadout:
             # With a loadout EDGIS gives each jump's fuel, and adds the scoop stops the route needs
             body['loadout'] = json.dumps([{'header': {'appName': Context.plugin_title, 'appVersion': str(Context.plugin_version)},

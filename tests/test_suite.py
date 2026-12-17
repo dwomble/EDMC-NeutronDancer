@@ -1347,6 +1347,24 @@ class TestPlotMethods:
         assert which == 'EDGIS'
         assert {k: params[k] for k in ('from', 'to', 'range', 'supercharge')} == {'from': 'Sol', 'to': 'Colonia', 'range': '58.5', 'supercharge': 6}
         assert params['ship'] == harness.plugin.router.ship_id
+        assert params['fuel'] is True
+
+    def test_edgis_without_fuel_check_sends_no_loadout(self, harness:TestHarness) -> None:
+        """ With Check fuel unticked EDGIS gets no loadout, whichever ship is chosen. """
+        harness.play_sequence('loadout')
+        ui = harness.plugin.ui
+        fr = ui.plot_frames['EDGIS']
+        fr.nametowidget("source_ac").set_text("Sol", False)
+        fr.nametowidget("dest_ac").set_text("Colonia", False)
+        ui.plotters['EDGIS'].fuel_check.set(0)
+        _respond('post', 200, {'source': 'Sol', 'fuel': None, 'jumps': [{'system': 'Colonia', 'x': 0, 'y': 0, 'z': 0, 'type': 'boost',
+                                                                         'distance_jumped': 300.0, 'distance_left': 0.0}]})
+
+        which, params = _plot(harness, ui.plotters['EDGIS'])
+        _wait_plot(harness)
+
+        assert params['fuel'] is False and params['ship'] == harness.plugin.router.ship_id
+        assert 'loadout' not in mock_requests.calls[-1]['json']
 
     def test_plotter_success_creates_route_galaxy(self, harness:TestHarness) -> None:
         """Test that _plotter persists Galaxy params into route_params (not a stray galaxy_params attribute)."""

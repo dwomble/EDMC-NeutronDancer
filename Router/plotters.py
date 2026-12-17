@@ -443,7 +443,7 @@ class EdgisPlotter(Plotter):
 
         self._create_multiplier(plot_fr, 2, ship.supercharge_multiplier if ship else params.get('supercharge', 4))
 
-        # The ship is optional: without one EDGIS plots the same route, only without fuel
+        # The fuel check is optional: without it EDGIS plots the same route, only without fuel, and gets no loadout
         ship_fr:th.Frame = th.Frame(plot_fr)
         names:list = Context.router.shipnames()
         init:str = Context.router.menu_ship.name if Context.router.menu_ship else ship.name if ship else names[0] if names else ''
@@ -458,6 +458,11 @@ class EdgisPlotter(Plotter):
         Context.ui.set_entry(cargo_entry, str(Context.router.cargo))
         th.Tooltip(cargo_entry, tts["cargo"])
         cargo_entry.grid(row=0, column=1, padx=5, pady=5)
+
+        self.fuel_check:tk.IntVar = tk.IntVar(value=1 if params.get('fuel', True) else 0)
+        fuel_cb:th.Checkbutton = th.Checkbutton(ship_fr, text=lbls['edgis_fuel'], variable=self.fuel_check)
+        th.Tooltip(fuel_cb, tts['edgis_fuel'])
+        fuel_cb.grid(row=0, column=2, padx=5, pady=5, sticky=tk.W)
         ship_fr.grid(row=3, column=0, columnspan=5, sticky=tk.W)
 
         self._create_buttons(plot_fr, 4, 0)
@@ -475,7 +480,7 @@ class EdgisPlotter(Plotter):
         params:dict = {'from': self._row_value(self.src_ac), 'to': self._row_value(self.dest_ac),
                        'range': range_entry.var.get().strip(), 'supercharge': self.multiplier.get(),
                        'cargo': int(cargo) if re.match(r"^\d+$", cargo) else 0,
-                       'ship': Context.router.shipid(self.shipvar.get())}
+                       'ship': Context.router.shipid(self.shipvar.get()), 'fuel': bool(self.fuel_check.get())}
 
         for ac, v in ((self.src_ac, params['from']), (self.dest_ac, params['to'])):
             if not v: ac.set_error_style()

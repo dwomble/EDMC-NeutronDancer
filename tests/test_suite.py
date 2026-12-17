@@ -712,6 +712,34 @@ class TestShipLoadout:
         saved = router.load_ship(router.ship_id)
         assert saved is not None and saved.base_mass == pytest.approx(old_mass + 100)
 
+    def test_same_loadout_keeps_ship(self, harness:TestHarness, monkeypatch) -> None:
+        """ The loadout the game sends again and again for the ship we're in, its fit unchanged, changes nothing. """
+        harness.play_sequence('loadout')
+        router = harness.plugin.router
+        ship = router.ship
+        calls:list = []
+        monkeypatch.setattr(harness.plugin.ui, 'switch_ship', lambda s: calls.append('switch'))
+        monkeypatch.setattr(router, 'save_ship', lambda s: calls.append('save'))
+        modules:list = [{**m, 'Health': 0.5} for m in ship.loadout['Modules']]
+
+        harness.fire_event({**ship.loadout, 'event': 'Loadout', 'Modules': modules, 'HullHealth': 0.5})
+
+        assert router.ship is ship
+        assert calls == []
+
+    def test_engineering_refit_updates_ship(self, harness:TestHarness) -> None:
+        """ Engineering a module is a refit: the new loadout replaces the old one. """
+        harness.play_sequence('loadout')
+        router = harness.plugin.router
+        ship = router.ship
+        modules:list = [{**m, 'Engineering': {'BlueprintName': 'Misc_LightWeight', 'Level': 1, 'Quality': 0.5}}
+                        if m['Slot'] == 'Armour' else m for m in ship.loadout['Modules']]
+
+        harness.fire_event({**ship.loadout, 'event': 'Loadout', 'Modules': modules})
+
+        assert router.ship is not ship
+        assert router.ship.loadout['Modules'] == modules
+
     def test_bad_event(self, harness:TestHarness) -> None:
         """Test bad loadout event."""
         harness.fire_event({"event": "bad", "Ship":"naughty", "ShipID":100000, "ShipName":"Dummy", "ShipIdent":"Dumdum"})

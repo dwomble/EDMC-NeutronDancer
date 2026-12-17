@@ -147,6 +147,13 @@ class Router():
         if ship.base_mass == 0.0:
             Debug.logger.error(f"Ship {ship.name} has no base mass, cannot add loadout")
             return
+
+        # The game sends the loadout of the ship we're in far more often than it's refitted: keep the one we have unless
+        # its fit changed
+        if self.ship and ship.id == self.ship.id == self.ship_id and ship.fit() == self.ship.fit():
+            Debug.logger.debug(f"Loadout of {ship.name} unchanged")
+            return
+
         if self.ship and ship.id == self.ship.id: ship.fuel = self.ship.fuel
         saved:Ship|None = self.load_ship(ship.id)
         if saved: ship.plan = saved.plan

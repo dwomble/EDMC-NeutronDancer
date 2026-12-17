@@ -407,7 +407,7 @@ class Router():
                             for i, h in enumerate(hops)]
 
             elif url == EDGIS_ROUTE:
-                edgis:list|None = self._edgis_result(type, params)
+                edgis:list|None = self._edgis_result(type, params, plot)
                 if edgis is None: return
                 res = edgis
 
@@ -506,7 +506,7 @@ class Router():
         return (hit['name'], (hit['x'], hit['y'], hit['z']), hit.get('id64')) if hit else None
 
 
-    def _edgis_result(self, which:str, params:dict) -> list|None:
+    def _edgis_result(self, which:str, params:dict, plot:int) -> list|None:
         """ Plot with EDGIS in one request, as rows of every jump after the source's; None once an error is shown """
         body:dict = {'from': params['from'], 'to': params['to'], 'range': float(params['range']),
                      'supercharge': params.get('supercharge', 4), 'cargo': params.get('cargo', 0)}
@@ -518,16 +518,16 @@ class Router():
 
         resp:Response = Context.session.post(EDGIS_ROUTE, json=body, headers={'User-Agent': Context.plugin_useragent},
                                              timeout=EDGIS_TIMEOUT)
-        if self.cancel_plot: return None
+        if self._stale(plot): return None
         data:dict = resp.json() if resp.status_code == 200 else {}
         jumps:list = data.get('jumps') or []
         if jumps == []:
-            self.plot_error(which, params, self._edgis_error(resp))
+            self.plot_error(which, params, self._edgis_error(resp), plot)
             return None
         fuel:dict = data.get('fuel') or {}
         if fuel.get('stranded') or fuel.get('over_range') or fuel.get('safe') is False:
             Debug.logger.warning(f"EDGIS route strands the ship: {fuel}")
-            self.plot_error(which, params, self._edgis_unsafe(fuel))
+            self.plot_error(which, params, self._edgis_unsafe(fuel), plot)
             return None
 
         src:dict = data.get('source_coords') or {}

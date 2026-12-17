@@ -472,9 +472,9 @@ class Router():
                      'supercharge': params.get('supercharge', 4), 'cargo': params.get('cargo', 0)}
         ship:Ship|None = self.load_ship(params['ship']) if params.get('ship') else None
         if ship and ship.loadout:
-            # With a loadout EDGIS gives each jump's fuel, and adds scoop stops so the route never strands
+            # With a loadout EDGIS gives each jump's fuel, and adds the scoop stops the route needs
             body['loadout'] = json.dumps([{'header': {'appName': Context.plugin_title, 'appVersion': str(Context.plugin_version)},
-                                           'data': ship.loadout}])
+                                           'data': self._edgis_loadout(ship.loadout)}])
 
         resp:Response = Context.session.post(EDGIS_ROUTE, json=body, headers={'User-Agent': Context.plugin_useragent},
                                              timeout=EDGIS_TIMEOUT)
@@ -509,6 +509,17 @@ class Router():
         for i, row in enumerate(rows):
             row['neutron_star'] = i < len(jumps) and jumps[i].get('type') == 'boost'
         return rows
+
+
+    def _edgis_loadout(self, loadout:dict) -> dict:
+        """
+        The part of a loadout EDGIS's fuel check needs: the hull, masses, tanks and the modules with their engineering.
+        Not the ship's name, ident or values, nor the modules' health and ammunition.
+        """
+        ship:dict = {k: loadout[k] for k in ('event', 'Ship', 'UnladenMass', 'CargoCapacity', 'MaxJumpRange', 'FuelCapacity')
+                     if k in loadout}
+        ship['Modules'] = [{k: m[k] for k in ('Slot', 'Item', 'On', 'Engineering') if k in m} for m in loadout.get('Modules', [])]
+        return ship
 
 
     def _edgis_unsafe(self, fuel:dict) -> str:

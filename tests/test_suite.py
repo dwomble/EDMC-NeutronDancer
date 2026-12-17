@@ -1269,11 +1269,31 @@ class TestPlotMethods:
         body:dict = mock_requests.calls[-1]['json']
         assert body['cargo'] == 8
         slef:list = json.loads(body['loadout'])
-        assert slef[0]['data'] == ship.loadout
+        data:dict = slef[0]['data']
+        assert {k: data[k] for k in ('Ship', 'UnladenMass', 'CargoCapacity', 'FuelCapacity')} == \
+            {k: ship.loadout[k] for k in ('Ship', 'UnladenMass', 'CargoCapacity', 'FuelCapacity')}
+        assert [(m['Slot'], m['Item'], m.get('Engineering')) for m in data['Modules']] == \
+            [(m['Slot'], m['Item'], m.get('Engineering')) for m in ship.loadout['Modules']]
         assert slef[0]['header']['appName'] == harness.plugin.plugin_title
         route = harness.plugin.route
         assert [r[route.colind('Refuel')] for r in route.route] == [False, True, False]
         assert [r[route.colind('Fuel Left')] for r in route.route] == [32.0, 29.5, 27.0]
+
+    def test_edgis_loadout_leaves_out_ship_identity(self, harness:TestHarness) -> None:
+        """ EDGIS gets the fit its fuel check needs, not the ship's name, ident, values nor the modules' state. """
+        harness.play_sequence('loadout')
+        ship = harness.plugin.router.ship
+        _respond('post', 200, {'source': 'Sol', 'fuel': {'safe': True, 'tank_size': 32.0}, 'jumps': [
+            {'system': 'A', 'x': 1.0, 'y': 0.0, 'z': 0.0, 'type': 'regular', 'distance_jumped': 50.0, 'distance_left': 0.0,
+             'fuel_in_tank': 29.5, 'fuel_used': 2.5, 'must_refuel': False}]})
+
+        harness.plugin.router.plot_route('EDGIS', {'from': 'Sol', 'to': 'A', 'range': '50', 'supercharge': 4, 'cargo': 0, 'ship': ship.id})
+        _wait_plot(harness)
+
+        data:dict = json.loads(mock_requests.calls[-1]['json']['loadout'])[0]['data']
+        for k in ('ShipID', 'ShipName', 'ShipIdent', 'HullValue', 'ModulesValue', 'Rebuy', 'HullHealth', 'timestamp'):
+            assert k not in data
+        assert not any(k in m for m in data['Modules'] for k in ('Health', 'Value', 'AmmoInClip', 'AmmoInHopper', 'Priority'))
 
     @pytest.mark.parametrize("fuel, message", [
         ({'safe': False, 'stranded': True, 'stranded_at': 'HIP 69328', 'over_range': False},

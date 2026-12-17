@@ -1331,6 +1331,11 @@ class TestPlotMethods:
         _respond('get', 200, {'suggestions': ['Colonia', 'Colonia Hub']})
         assert harness.plugin.ui.query_edgis('Colon') == ['Colonia', 'Colonia Hub']
 
+    def test_edgis_autocomplete_takes_objects(self, harness:TestHarness) -> None:
+        """ Suggestions given as objects with a name are read as well as plain names. """
+        _respond('get', 200, {'suggestions': [{'name': 'Colonia', 'id64': 3238296097059}, 'Colonia Hub', {'id64': 1}]})
+        assert harness.plugin.ui.query_edgis('Colon') == ['Colonia', 'Colonia Hub']
+
     def test_edgis_plotter_calls_plot_route(self, harness:TestHarness) -> None:
         """ The EDGIS plotter sends its fields, the multiplier and the selected ship. """
         harness.play_sequence('loadout')

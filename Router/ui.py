@@ -675,11 +675,12 @@ class UI():
             return [inp]
 
     def query_edgis(self, inp:str) -> list:
-        """ Autocompleter lookup against EDGIS's own system database """
+        """ Autocompleter lookup against EDGIS's own system database: names, or objects with one should that change """
         try:
             results:requests.Response = Context.session.get(EDGIS_AUTOCOMPLETE, params={'q': inp.strip()},
                                                      headers={'User-Agent': Context.plugin_useragent}, timeout=3)
-            return list(results.json().get('suggestions', []))
+            names:list = [s.get('name') or s.get('system') if isinstance(s, dict) else s for s in results.json().get('suggestions', [])]
+            return [n for n in names if isinstance(n, str) and n]
         except:
             return [inp]
 

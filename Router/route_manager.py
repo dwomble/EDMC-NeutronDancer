@@ -14,7 +14,7 @@ from .utils.misc import singleton, copy_to_clipboard, save_json
 
 from .constants import (HEADERS, HEADER_MAP, DATA_DIR, SHIP_DIR, GH_MODULES, SPANSH_RESULTS, SPANSH_RICHES_ROUTE,
                         SPANSH_EXOBIOLOGY_ROUTE, SPANSH_TRADE_ROUTE, SPANSH_FLEETCARRIER_ROUTE, SPANSH_ENGINEER_ROUTE, SPANSH_TIMEOUT,
-                        SPANSH_SEARCH_SYSTEMS, INDY_ROUTE, LOCAL_ROUTE, TRUE, CarrierStates, errs)
+                        SPANSH_SEARCH_SYSTEMS, INDY_ROUTE, EDGIS_ROUTE, EDGIS_TIMEOUT, LOCAL_ROUTE, TRUE, CarrierStates, errs)
 from .context import Context
 from .ship import Ship
 from .route import Route
@@ -406,6 +406,11 @@ class Router():
                              'jumps': h['plainJumps'], 'neutron_star': i + 1 < len(hops) and hops[i + 1]['boosted']}
                             for i, h in enumerate(hops)]
 
+            elif url == EDGIS_ROUTE:
+                edgis:list|None = self._edgis_result(type, params)
+                if edgis is None: return
+                res = edgis
+
             elif url == LOCAL_ROUTE:
                 local:list|None = self._local_result(type, params, plot)
                 if local is None: return
@@ -499,6 +504,82 @@ class Router():
         hits:list = resp.json().get('results', []) if resp.status_code == 200 else []
         hit:dict|None = next((h for h in hits if h.get('name', '').casefold() == name.casefold()), None)
         return (hit['name'], (hit['x'], hit['y'], hit['z']), hit.get('id64')) if hit else None
+
+
+    def _edgis_result(self, which:str, params:dict) -> list|None:
+        """ Plot with EDGIS in one request, as rows of every jump after the source's; None once an error is shown """
+        body:dict = {'from': params['from'], 'to': params['to'], 'range': float(params['range']),
+                     'supercharge': params.get('supercharge', 4), 'cargo': params.get('cargo', 0)}
+        ship:Ship|None = self.load_ship(params['ship']) if params.get('ship') and params.get('fuel', True) else None
+        if ship and ship.loadout:
+            # With a loadout EDGIS gives each jump's fuel, and adds the scoop stops the route needs
+            body['loadout'] = json.dumps([{'header': {'appName': Context.plugin_title, 'appVersion': str(Context.plugin_version)},
+                                           'data': self._edgis_loadout(ship.loadout)}])
+
+        resp:Response = Context.session.post(EDGIS_ROUTE, json=body, headers={'User-Agent': Context.plugin_useragent},
+                                             timeout=EDGIS_TIMEOUT)
+        if self.cancel_plot: return None
+        data:dict = resp.json() if resp.status_code == 200 else {}
+        jumps:list = data.get('jumps') or []
+        if jumps == []:
+            self.plot_error(which, params, self._edgis_error(resp))
+            return None
+        fuel:dict = data.get('fuel') or {}
+        if fuel.get('stranded') or fuel.get('over_range') or fuel.get('safe') is False:
+            Debug.logger.warning(f"EDGIS route strands the ship: {fuel}")
+            self.plot_error(which, params, self._edgis_unsafe(fuel))
+            return None
+
+        src:dict = data.get('source_coords') or {}
+        rows:list = [{'system': data.get('source') or params['from'], 'distance_jumped': 0,
+                      'distance_left': data.get('straight_line_ly', 0), 'jumps': 0, 'id64': data.get('source_id64'),
+                      **({k: src[k] for k in ('x', 'y', 'z')} if all(k in src for k in ('x', 'y', 'z')) else {})}]
+        if fuel: rows[0].update({'fuel_in_tank': fuel.get('tank_size', 0), 'fuel_used': 0, 'must_refuel': False})
+
+        for j in jumps:
+            row:dict = {'system': j.get('system') or '', 'distance_jumped': j.get('distance_jumped', 0),
+                        'distance_left': j.get('distance_left', 0), 'jumps': 1, 'id64': j.get('id64'),
+                        'x': j.get('x'), 'y': j.get('y'), 'z': j.get('z')}
+            if fuel:
+                row.update({'fuel_in_tank': j.get('fuel_in_tank') or 0, 'fuel_used': j.get('fuel_used') or 0,
+                            'must_refuel': bool(j.get('must_refuel'))})
+            rows.append(row)
+
+        # A row is a neutron when the jump leaving it is supercharged, as for Indy's routes
+        for i, row in enumerate(rows):
+            row['neutron_star'] = i < len(jumps) and jumps[i].get('type') == 'boost'
+        return rows
+
+
+    def _edgis_loadout(self, loadout:dict) -> dict:
+        """
+        The part of a loadout EDGIS's fuel check needs: the hull, masses, tanks and the modules with their engineering.
+        Not the ship's name, ident or values, nor the modules' health and ammunition.
+        """
+        ship:dict = {k: loadout[k] for k in ('event', 'Ship', 'UnladenMass', 'CargoCapacity', 'MaxJumpRange', 'FuelCapacity')
+                     if k in loadout}
+        ship['Modules'] = [{k: m[k] for k in ('Slot', 'Item', 'On', 'Engineering') if k in m} for m in loadout.get('Modules', [])]
+        return ship
+
+
+    def _edgis_unsafe(self, fuel:dict) -> str:
+        """ Why EDGIS's route isn't safe to fly: the ship runs dry, or a jump is beyond its range, where EDGIS says """
+        over:bool = bool(fuel.get('over_range')) and not fuel.get('stranded')
+        at = fuel.get('over_range_at' if over else 'stranded_at')
+        name = (at.get('system') or at.get('name')) if isinstance(at, dict) else at if isinstance(at, str) else None
+        return errs['edgis_over_range' if over else 'edgis_stranded'].format(at=f" at {name}" if name else "")
+
+
+    def _edgis_error(self, resp:Response) -> str|Response:
+        """ EDGIS's own message for a failed plot, else the response for a generic one """
+        try:
+            detail = resp.json().get('detail')
+        except Exception:
+            return resp
+        if isinstance(detail, str) and detail: return detail
+        if isinstance(detail, list) and detail:
+            return '; '.join(str(d.get('msg', d)) if isinstance(d, dict) else str(d) for d in detail)
+        return resp
 
 
     @catch_exceptions

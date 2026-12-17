@@ -15,7 +15,7 @@ from .utils.debug import Debug, catch_exceptions
 
 from .constants import (lbls, btns, tts, errs, SPANSH_ENGINEER_ROUTE, SPANSH_ROUTE, SPANSH_GALAXY_ROUTE, SPANSH_RICHES_ROUTE,
                         SPANSH_EXOBIOLOGY_ROUTE, SPANSH_TRADE_ROUTE, SPANSH_TOURIST_ROUTE, SPANSH_FLEETCARRIER_ROUTE, SPANSH_SYSTEMS,
-                        INDY_ROUTE, LOCAL_ROUTE, FLEET_CARRIER_STATS)
+                        INDY_ROUTE, EDGIS_ROUTE, LOCAL_ROUTE, FLEET_CARRIER_STATS)
 from .context import Context
 from .route import Route
 from .ship import Ship
@@ -424,6 +424,81 @@ class IndyPlotter(Plotter):
             return
 
         Context.router.plot_route('Indy', params)
+        Context.ui._show_busy_gui(True)
+
+
+class EdgisPlotter(Plotter):
+    """Plotter for EDGIS (edgis.elitedangereuse.fr) neutron routes: every jump, with fuel checked against a ship's loadout."""
+
+    def create_frame(self, parent:th.Frame) -> th.Frame:
+        """Create the EDGIS plotter frame."""
+        plot_fr:th.Frame = th.Frame(parent, width=Context.ui.frwidth)
+        params:dict = Context.router.route_params.get('EDGIS', {})
+        ship:Ship|None = Context.router.ship
+        self._plot_switcher(plot_fr, 0, 0)
+
+        route_fr:th.Frame = th.Frame(plot_fr)
+        self._create_source(route_fr, 0, 0)
+        self._create_dest(route_fr, 1, 0)
+        for ac in (self.src_ac, self.dest_ac):
+            if ac: ac.func = Context.ui.query_edgis
+        route_fr.grid(row=1, column=0, columnspan=4, sticky=tk.W)
+
+        col2_fr:th.Frame = th.Frame(plot_fr)
+        rng:str = f"{ship.get_range(Context.router.cargo):.2f}" if ship else str(params.get('range', "32.0"))
+        self._create_range(col2_fr, 0, 0, rng, 13)
+        col2_fr.grid(row=1, column=4, sticky=tk.NW)
+
+        self._create_multiplier(plot_fr, 2, ship.supercharge_multiplier if ship else params.get('supercharge', 4))
+
+        # The fuel check is optional: without it EDGIS plots the same route, only without fuel, and gets no loadout
+        ship_fr:th.Frame = th.Frame(plot_fr)
+        names:list = Context.router.shipnames()
+        init:str = Context.router.menu_ship.name if Context.router.menu_ship else ship.name if ship else names[0] if names else ''
+        self.shipvar:tk.StringVar = tk.StringVar(ship_fr, value=init)
+        self.shipvar.trace_add("write", Context.ui.ship_selected)
+        self.shipdd:th.ComboBox = th.ComboBox(ship_fr, self.shipvar, values=names, width=WIDTH2)
+        th.Tooltip(self.shipdd, tts["edgis_ship"])
+        self.shipdd.grid(row=0, column=0, padx=5, pady=5)
+
+        cargo_entry:th.Spinbox = th.Spinbox(ship_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2, width=WIDTH3-2,
+                                            justify=tk.CENTER, name="cargo_entry")
+        Context.ui.set_entry(cargo_entry, str(Context.router.cargo))
+        th.Tooltip(cargo_entry, tts["cargo"])
+        cargo_entry.grid(row=0, column=1, padx=5, pady=5)
+
+        self.fuel_check:tk.IntVar = tk.IntVar(value=1 if params.get('fuel', True) else 0)
+        fuel_cb:th.Checkbutton = th.Checkbutton(ship_fr, text=lbls['edgis_fuel'], variable=self.fuel_check)
+        th.Tooltip(fuel_cb, tts['edgis_fuel'])
+        fuel_cb.grid(row=0, column=2, padx=5, pady=5, sticky=tk.W)
+        ship_fr.grid(row=3, column=0, columnspan=5, sticky=tk.W)
+
+        self._create_buttons(plot_fr, 4, 0)
+        self.frame = plot_fr
+        return plot_fr
+
+    @catch_exceptions
+    def plot(self) -> None:
+        """Perform EDGIS neutron route plotting."""
+        if not self.frame or not self.src_ac or not self.dest_ac: return
+
+        Context.ui.hide_error()
+        range_entry = self.frame.nametowidget("range_entry")
+        cargo:str = self.frame.nametowidget("cargo_entry").get().strip()
+        params:dict = {'from': self._row_value(self.src_ac), 'to': self._row_value(self.dest_ac),
+                       'range': range_entry.var.get().strip(), 'supercharge': self.multiplier.get(),
+                       'cargo': int(cargo) if re.match(r"^\d+$", cargo) else 0,
+                       'ship': Context.router.shipid(self.shipvar.get()), 'fuel': bool(self.fuel_check.get())}
+
+        for ac, v in ((self.src_ac, params['from']), (self.dest_ac, params['to'])):
+            if not v: ac.set_error_style()
+        if not re.match(r"^\d+(\.\d+)?$", params['range']):
+            Debug.logger.info(f"Invalid range entry {params['range']}")
+            range_entry.set_error_style()
+            return
+        if not params['from'] or not params['to']: return
+
+        Context.router.plot_route('EDGIS', params)
         Context.ui._show_busy_gui(True)
 
 
@@ -1390,6 +1465,9 @@ PLOTTER_SPECS:dict = {
     ),
     'Indy': PlotterSpec(
         label='Indestinate\'s Plotter', plotter_class=IndyPlotter, url=INDY_ROUTE, src_key='start', dest_key='dest'
+    ),
+    'EDGIS': PlotterSpec(
+        label='EDGIS Neutron Plotter', plotter_class=EdgisPlotter, url=EDGIS_ROUTE
     ),
     'RtoR': PlotterSpec(
         label='Road to Riches', plotter_class=RichesPlotter, url=SPANSH_RICHES_ROUTE,

@@ -31,7 +31,7 @@ sys.path.insert(0, str(plugin_dir))
 
 from harness import TestHarness
 from Router.route_window import RouteWindow
-from Router.constants import SPANSH_ROUTE, NAME, lbls
+from Router.constants import SPANSH_ROUTE, NAME, COPY_JUMP, COPY_GALMAP, lbls
 from Router.route import Route
 from Router.ship import Ship
 from Router.plotters import PLOTTER_SPECS, _boxel_coords, _boxel_exists, _boxel_prefix
@@ -675,26 +675,81 @@ class TestPrefs:
     """ Plugin options read from EDMC's config. """
 
     def test_unsaved_options_take_their_default(self, harness:TestHarness) -> None:
-        """ An option never saved in the settings is on or off as its checkbox shows it, not None. """
-        for name in ('copy_on_jump', 'copy_on_galmap', 'local_router'):
+        """ An option never saved in the settings takes the default its control shows, not None. """
+        for name in ('copy_on', 'copy_on_jump', 'copy_on_galmap', 'local_router', 'hidden_routers'):
             harness.config.delete(f"{harness.plugin.plugin_name}_{name}")
 
         harness.plugin.prefs._load_prefs()
 
-        assert harness.plugin.prefs.copy_on_jump is True
-        assert harness.plugin.prefs.copy_on_galmap is True
-        assert harness.plugin.prefs.local_router is False
+        assert harness.plugin.prefs.copy_on == COPY_JUMP | COPY_GALMAP
+        assert harness.plugin.prefs.hidden_routers == ['Local', 'EarthLike', 'Ammonia', 'RockyMetal']
+
+    def test_local_router_checkbox_migrates(self, harness:TestHarness) -> None:
+        """ Safety Dancer switched on by its old checkbox stays offered once it's in the routers listbox. """
+        harness.config.delete(f"{harness.plugin.plugin_name}_hidden_routers")
+        harness.config.set(f"{harness.plugin.plugin_name}_local_router", True)
+
+        harness.plugin.prefs._load_prefs()
+
+        assert harness.plugin.prefs.hidden_routers == ['EarthLike', 'Ammonia', 'RockyMetal']
+
+    def test_copy_checkboxes_migrate(self, harness:TestHarness) -> None:
+        """ The two old copy checkboxes become the copy_on bitmap, and are removed. """
+        name:str = harness.plugin.plugin_name
+        for jump, galmap, bits in ((True, True, 3), (True, False, 1), (False, True, 2), (False, False, 0)):
+            harness.config.delete(f"{name}_copy_on")
+            harness.config.set(f"{name}_copy_on_jump", jump)
+            harness.config.set(f"{name}_copy_on_galmap", galmap)
+
+            harness.plugin.prefs._load_prefs()
+
+            assert harness.plugin.prefs.copy_on == bits
+            assert harness.config.get(f"{name}_copy_on_jump") is None
+            assert harness.config.get(f"{name}_copy_on_galmap") is None
 
     def test_galaxy_map_copy_turned_off(self, harness:TestHarness) -> None:
         """ With its option off, opening the galaxy map leaves the clipboard alone. """
         assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
-        harness.config.set(f"{harness.plugin.plugin_name}_copy_on_galmap", False)
+        harness.config.set(f"{harness.plugin.plugin_name}_copy_on", COPY_JUMP)
         harness.plugin.prefs._load_prefs()
         harness.clipboard.clear()
 
         harness.fire_event({"event": "Music", "MusicTrack": "GalaxyMap"})
 
         assert harness.clipboard.get() == ''
+
+    def test_hidden_routers_leave_menus(self, harness:TestHarness) -> None:
+        """ Routers hidden in the settings drop out of the Route menus, and the last plotter moves off them. """
+        harness.config.set(f"{harness.plugin.plugin_name}_hidden_routers", ['Galaxy', 'Trade'])
+        harness.plugin.prefs._load_prefs()
+        harness.plugin.router.last_plot = 'Galaxy'
+
+        harness.plugin.ui.refresh_route_types()
+
+        offered:tuple = harness.plugin.ui.plotters['Neutron'].routedd['values']
+        assert PLOTTER_SPECS['Galaxy'].label not in offered and PLOTTER_SPECS['Trade'].label not in offered
+        assert PLOTTER_SPECS['Neutron'].label in offered
+        assert harness.plugin.router.last_plot not in ('Galaxy', 'Trade')
+
+    def test_router_listbox_saves(self, harness:TestHarness, monkeypatch) -> None:
+        """ Unselected routers are hidden, Safety Dancer follows its entry, and an empty choice changes nothing. """
+        monkeypatch.setattr(harness.plugin.localdata, 'check_local_data', lambda: None)
+        prefs = harness.plugin.prefs
+        prefs.prefs_frame(harness.parent)
+        name:str = harness.plugin.plugin_name
+
+        prefs.chosen = tuple(i for i, n in enumerate(prefs.router_names) if n not in ('Boxel', 'Local'))
+        prefs.save_prefs()
+        assert harness.config.get(f"{name}_hidden_routers") == ['Local', 'Boxel'] and prefs.hidden_routers == ['Local', 'Boxel']
+        assert harness.config.get_bool(f"{name}_local_router") is False
+
+        prefs.chosen = tuple(i for i, n in enumerate(prefs.router_names) if n != 'Boxel')
+        prefs.save_prefs()
+        assert harness.config.get_bool(f"{name}_local_router") is True
+
+        prefs.chosen = ()
+        prefs.save_prefs()
+        assert harness.config.get(f"{name}_hidden_routers") == ['Boxel']
 
 
 class TestShipLoadout:
@@ -895,7 +950,6 @@ class TestSaving:
         router.save()
 
         assert json.loads(files[0].read_text()) == last
-        assert [p.name for p in files[0].parent.iterdir() if p.suffix == '.tmp'] == []
 
 
 class TestCargo:
@@ -994,7 +1048,7 @@ class TestChatCommands:
     def test_next_and_previous_copy(self, harness:TestHarness):
         """ !nd next and previous put the new waypoint in the clipboard, as a jump onto a waypoint does. """
         assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Voqooe.csv")) == True
-        harness.config.set(f"{harness.plugin.plugin_name}_copy_on_jump", True)
+        harness.config.set(f"{harness.plugin.plugin_name}_copy_on", COPY_JUMP)
         harness.plugin.prefs._load_prefs()
         harness.clipboard.clear()
 
@@ -1008,7 +1062,7 @@ class TestChatCommands:
     def test_next_without_copy_on_jump(self, harness:TestHarness):
         """ With copying on jumps turned off, !nd next only moves. """
         assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Voqooe.csv")) == True
-        harness.config.set(f"{harness.plugin.plugin_name}_copy_on_jump", False)
+        harness.config.set(f"{harness.plugin.plugin_name}_copy_on", COPY_GALMAP)
         harness.plugin.prefs._load_prefs()
         harness.clipboard.clear()
 
@@ -1120,6 +1174,14 @@ class TestShipyardSwap:
         assert saved.fuel == ship.tank_size - 3 and 'FuelLevel' not in saved.loadout
         saved.fuel = saved.tank_size
         assert saved.fuel_full
+
+    def test_reservoir_topup_stays_full(self, harness:TestHarness):
+        """ Refilling the reservoir after refuelling doesn't count as the tanks no longer being full """
+        harness.play_sequence('loadout')
+        ship:Ship = harness.plugin.router.ship
+        assert ship.internal_tank_size > 0
+        harness.fire_dashboard_event({'Fuel': {'FuelMain': ship.tank_size - ship.internal_tank_size / 2}})
+        assert ship.fuel_full
 
     def test_swap_existing_ship(self, harness:TestHarness):
         """Test swapping to a previously loaded ship."""
@@ -1478,7 +1540,7 @@ class TestHotkeyCommands:
     def test_next_hotkey_copies(self, harness:TestHarness) -> None:
         """ The next and previous hotkeys put the new waypoint in the clipboard, as the chat commands do. """
         assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
-        harness.config.set(f"{harness.plugin.plugin_name}_copy_on_jump", True)
+        harness.config.set(f"{harness.plugin.plugin_name}_copy_on", COPY_JUMP)
         harness.plugin.prefs._load_prefs()
         harness.clipboard.clear()
 
@@ -1693,6 +1755,10 @@ class TestPlotMethods:
          "EDGIS: this ship would run out of fuel at HIP 69328 on this route. Fit a fuel scoop or carry less cargo"),
         ({'safe': False, 'stranded': False, 'over_range': True, 'over_range_at': None},
          "EDGIS: a jump is beyond this ship's range with its fuel and cargo"),
+        ({'safe': False, 'stranded': False, 'over_range': True, 'over_range_at': 0},
+         "EDGIS: a jump at HIP 69328 is beyond this ship's range with its fuel and cargo"),
+        ({'safe': True, 'stranded': False, 'over_range': False, 'has_scoop': False, 'refuels': 22},
+         "EDGIS: this route needs 22 refuels from stars, and this ship has no fuel scoop"),
     ])
     def test_edgis_unsafe_route_refused(self, harness:TestHarness, fuel:dict, message:str) -> None:
         """ A route EDGIS says would strand the ship isn't shown: the plot fails with where and why. """
@@ -1827,6 +1893,7 @@ class TestPlotMethods:
 
         _respond('get', 200, {
             "result": [
+                {"name": "Colonia", "jumps": 1, "bodies": []},
                 {"name": "Eol Prou OC-K c9-5", "jumps": 1, "bodies": [
                     {"name": "Eol Prou OC-K c9-5 3", "subtype": "Ammonia world", "is_terraformable": False,
                      "distance_to_arrival": 337.9, "estimated_scan_value": 302571, "estimated_mapping_value": 1099340},
@@ -1841,7 +1908,7 @@ class TestPlotMethods:
         _wait_plot(harness)
 
         assert harness.plugin.route is not None
-        assert len(harness.plugin.route.route) == 1
+        assert len(harness.plugin.route.route) == 2
         assert harness.plugin.route.source() == 'Colonia'
         assert harness.plugin.router.route_params['Ammonia'] == params
 

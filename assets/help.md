@@ -37,7 +37,7 @@ An entirely local route plotter. Routes are generally better than the Neutron Pl
 
 ![Neutron Dancer](https://github.com/user-attachments/assets/fa25daa2-755e-495a-b8ea-80cd33d17dae)
 
-**Note**: This router uses a local copy of data files so it must be enabled in the preferences. Once enabled it will be available as soon as the files have finished downloading.
+**Note**: This router uses a local copy of data files so it must be selected in the preferences' list of routers. Once enabled it will be available as soon as the files have finished downloading.
 
 ## Galaxy Plotter
 
@@ -273,7 +273,7 @@ This enables management of Neutron Dancer without tabbing out of the game. Bring
 - `previous` (or just `prev`) – move to the previous waypoint and put it in the paste buffer
 - `copy` – re-insert the next waypoint into the paste buffer
 
-`next` and `previous` only fill the paste buffer when *Copy next waypoint system to clipboard after an FSD jump* is ticked in the settings. On a route through bodies the paste buffer gets the next system to jump to, after the bodies of the system you're in, and nothing is copied at the end of the route.
+`next` and `previous` only fill the paste buffer when *Copy next waypoint system to clipboard* is set to *After an FSD jump* or *Both* in the settings. On a route through bodies the paste buffer gets the next system to jump to, after the bodies of the system you're in, and nothing is copied at the end of the route.
 
 
 ## Hotkeys

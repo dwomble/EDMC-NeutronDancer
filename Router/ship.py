@@ -140,7 +140,8 @@ class Ship:
     @property
     def fuel_full(self) -> bool:
         """ Whether the main tanks, including any additional fuel tanks, are full """
-        return self.fuel is not None and self.fuel >= self.tank_size
+        # Refilling the reservoir draws the main tanks down by up to its size straight after refuelling
+        return self.fuel is not None and self.fuel >= self.tank_size - self.internal_tank_size
 
 
     def __repr__(self) -> str:

@@ -239,8 +239,7 @@ class Plotter(ABC):
 
         th.Label(sfr, text=lbls['route'], justify=tk.LEFT).grid(row=0, column=0, padx=5, pady=5)
 
-        # Local only appears while the local router is enabled and its data is downloaded
-        types:list = [v for k, v in routers.items() if k != 'Local' or Context.localdata.ready()]
+        types:list = list(Context.ui.route_types().values())
         self.routedd:th.ComboBox = th.ComboBox(sfr, Context.ui.router, values=types, width=25)
         self.routedd.bind("<<ComboboxSelected>>", on_combo_change)
         th.Tooltip(self.routedd, tts["route_type"])
@@ -989,7 +988,7 @@ class RichesPlotter(Plotter):
         spec = PLOTTER_SPECS[self.route_type]
         if spec.body_types:
             params['body_types'] = spec.body_types
-        if spec.min_value:
+        if spec.min_value_slider:
             min_value_slider = self.frame.nametowidget("min_value_entry")
             params['min_value'] = int(min_value_slider.get()) * (1_000_000 if spec.label == "Expressway to Exomastery" else 1)
         elif spec.min_value is not None:
@@ -1494,20 +1493,19 @@ PLOTTER_SPECS:dict = {
     'Engineer': PlotterSpec(
         label='Engineer Plotter', plotter_class=EngineerPlotter, url=SPANSH_ENGINEER_ROUTE, src_key='source'
     ),
-
     'Boxel': PlotterSpec(
         label='Boxel Surveyor', plotter_class=BoxelPlotter, url=SPANSH_SYSTEMS, src_key='boxel'
     ),
-    # 'EarthLike': PlotterSpec(
-    #     label='Earth-like World Route', plotter_class=RichesPlotter, url=SPANSH_RICHES_ROUTE,
-    #     options=['avoid_thargoids', 'loop'], body_types=['Earth-like world'], min_value=1
-    # ),
-    # 'Ammonia': PlotterSpec(
-    #     label='Ammonia World Route', plotter_class=RichesPlotter, url=SPANSH_RICHES_ROUTE,
-    #     options=['avoid_thargoids', 'loop'], body_types=['Ammonia world'], min_value=1
-    # ),
-    # 'RockyMetal': PlotterSpec(
-    #     label='Rocky/HMC World Route', plotter_class=RichesPlotter, url=SPANSH_RICHES_ROUTE,
-    #     options=['avoid_thargoids', 'loop'], body_types=['Rocky body', 'High metal content world'], min_value=1
-    # )
+    'EarthLike': PlotterSpec(
+        label='Earth-like World Route', plotter_class=RichesPlotter, url=SPANSH_RICHES_ROUTE,
+        options=['avoid_thargoids', 'loop'], body_types=['Earth-like world'], min_value=1
+    ),
+    'Ammonia': PlotterSpec(
+        label='Ammonia World Route', plotter_class=RichesPlotter, url=SPANSH_RICHES_ROUTE,
+        options=['avoid_thargoids', 'loop'], body_types=['Ammonia world'], min_value=1
+    ),
+    'RockyMetal': PlotterSpec(
+        label='Rocky/HMC World Route', plotter_class=RichesPlotter, url=SPANSH_RICHES_ROUTE,
+        options=['avoid_thargoids', 'loop'], body_types=['Rocky body', 'High metal content world'], min_value=1
+    )
 }

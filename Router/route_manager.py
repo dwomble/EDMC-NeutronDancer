@@ -14,7 +14,7 @@ from .utils.misc import singleton, copy_to_clipboard, save_json
 
 from .constants import (HEADERS, HEADER_MAP, DATA_DIR, SHIP_DIR, GH_MODULES, SPANSH_RESULTS, SPANSH_RICHES_ROUTE,
                         SPANSH_EXOBIOLOGY_ROUTE, SPANSH_TRADE_ROUTE, SPANSH_FLEETCARRIER_ROUTE, SPANSH_ENGINEER_ROUTE, SPANSH_TIMEOUT,
-                        SPANSH_SEARCH_SYSTEMS, INDY_ROUTE, EDGIS_ROUTE, EDGIS_TIMEOUT, LOCAL_ROUTE, TRUE, CarrierStates, errs)
+                        SPANSH_SEARCH_SYSTEMS, INDY_ROUTE, EDGIS_ROUTE, EDGIS_TIMEOUT, LOCAL_ROUTE, TRUE, COPY_JUMP, CarrierStates, errs)
 from .context import Context
 from .ship import Ship
 from .route import Route
@@ -206,7 +206,7 @@ class Router():
         Context.route.update_route(i)
         Context.ui.update_progress()
         Context.overlay.update_overlays()
-        if copy and getattr(Context.prefs, 'copy_on_jump', True): self.copy_next()
+        if copy and getattr(Context.prefs, 'copy_on', COPY_JUMP) & COPY_JUMP: self.copy_next()
 
 
     def copy_next(self) -> None:
@@ -407,7 +407,7 @@ class Router():
                             for i, h in enumerate(hops)]
 
             elif url == EDGIS_ROUTE:
-                edgis:list|None = self._edgis_result(type, params)
+                edgis:list|None = self._edgis_result(type, params, plot)
                 if edgis is None: return
                 res = edgis
 
@@ -506,7 +506,7 @@ class Router():
         return (hit['name'], (hit['x'], hit['y'], hit['z']), hit.get('id64')) if hit else None
 
 
-    def _edgis_result(self, which:str, params:dict) -> list|None:
+    def _edgis_result(self, which:str, params:dict, plot:int) -> list|None:
         """ Plot with EDGIS in one request, as rows of every jump after the source's; None once an error is shown """
         body:dict = {'from': params['from'], 'to': params['to'], 'range': float(params['range']),
                      'supercharge': params.get('supercharge', 4), 'cargo': params.get('cargo', 0)}
@@ -518,16 +518,18 @@ class Router():
 
         resp:Response = Context.session.post(EDGIS_ROUTE, json=body, headers={'User-Agent': Context.plugin_useragent},
                                              timeout=EDGIS_TIMEOUT)
-        if self.cancel_plot: return None
+        if self._stale(plot): return None
         data:dict = resp.json() if resp.status_code == 200 else {}
         jumps:list = data.get('jumps') or []
         if jumps == []:
-            self.plot_error(which, params, self._edgis_error(resp))
+            self.plot_error(which, params, self._edgis_error(resp), plot)
             return None
         fuel:dict = data.get('fuel') or {}
-        if fuel.get('stranded') or fuel.get('over_range') or fuel.get('safe') is False:
+        # EDGIS counts refuels at scoopable stars as safe even for a ship that can't scoop
+        scoopless:bool = fuel.get('has_scoop') is False and bool(fuel.get('refuels'))
+        if fuel.get('stranded') or fuel.get('over_range') or fuel.get('safe') is False or scoopless:
             Debug.logger.warning(f"EDGIS route strands the ship: {fuel}")
-            self.plot_error(which, params, self._edgis_unsafe(fuel))
+            self.plot_error(which, params, self._edgis_unsafe(fuel, jumps), plot)
             return None
 
         src:dict = data.get('source_coords') or {}
@@ -562,10 +564,15 @@ class Router():
         return ship
 
 
-    def _edgis_unsafe(self, fuel:dict) -> str:
-        """ Why EDGIS's route isn't safe to fly: the ship runs dry, or a jump is beyond its range, where EDGIS says """
+    def _edgis_unsafe(self, fuel:dict, jumps:list) -> str:
+        """ Why EDGIS's route isn't safe to fly: the ship runs dry, a jump is beyond its range, or it can't scoop """
+        if not fuel.get('stranded') and not fuel.get('over_range') and fuel.get('safe') is not False:
+            return errs['edgis_no_scoop'].format(n=fuel.get('refuels'))
+
         over:bool = bool(fuel.get('over_range')) and not fuel.get('stranded')
         at = fuel.get('over_range_at' if over else 'stranded_at')
+        # EDGIS gives the jump's number in the route rather than its system
+        if isinstance(at, int) and not isinstance(at, bool) and 0 <= at < len(jumps): at = jumps[at].get('system')
         name = (at.get('system') or at.get('name')) if isinstance(at, dict) else at if isinstance(at, str) else None
         return errs['edgis_over_range' if over else 'edgis_stranded'].format(at=f" at {name}" if name else "")
 

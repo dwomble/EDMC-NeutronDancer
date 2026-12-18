@@ -459,7 +459,7 @@ class Route:
         return self.colind(['Body', 'Body Name']) is not None
 
 
-    def locate(self, system:str) -> int|None:
+    def system_row(self, system:str) -> int|None:
         """
         The row of this system, looking on from the current waypoint first so a route that loops back keeps its progress.
         On a body route, reaching a system visits none of its bodies yet: that's the row before its first one, unless the
@@ -485,7 +485,7 @@ class Route:
         if self.route == []: return -1
 
         if direction == 0: # Figure out if we're on the route
-            row:int|None = self.locate(system)
+            row:int|None = self.system_row(system)
             if row is None:
                 Debug.logger.debug(f"{system} isn't a waypoint, keeping offset {self.offset}")
                 return self.offset

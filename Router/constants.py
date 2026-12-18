@@ -164,6 +164,10 @@ MATERIALS:dict = {'Aberrant Shield Pattern Analysis': 'shieldpatternanalysis',
 
 # Overlay progress display default
 PROGRESS_DEFAULT = "{st} refuel in {rj} jumps\n{jc} / {jt} jumps, {dc} / {dt} ly, {dr} ly remaining\n{jh} jumps/hr, {dh} ly/hr"
+# Bits of the copy_on option: when the next system to jump to goes in the clipboard
+COPY_JUMP:int = 1
+COPY_GALMAP:int = 2
+
 class CarrierStates(Enum):
     Idle = auto()
     Jumping = auto()
@@ -408,7 +412,8 @@ errs:dict = {
     "no_plan": "Nothing to engineer: choose some blueprints in the plan first",
     "no_engineers": "No unlocked engineers in that region",
     "edgis_stranded": "EDGIS: this ship would run out of fuel{at} on this route. Fit a fuel scoop or carry less cargo",
-    "edgis_over_range": "EDGIS: a jump{at} is beyond this ship's range with its fuel and cargo"
+    "edgis_over_range": "EDGIS: a jump{at} is beyond this ship's range with its fuel and cargo",
+    "edgis_no_scoop": "EDGIS: this route needs {n} refuels from stars, and this ship has no fuel scoop"
 }
 
 cnf:dict = {
@@ -425,10 +430,11 @@ cnf:dict = {
     "select": "Select",
     "show_carrier_cooldown": "Show Carrier Cooldown Popup",
     "routes_directory": "Default Route File Directory",
-    "copy_on_jump": "Copy next waypoint system to clipboard after an FSD jump",
-    "copy_on_galmap": "Copy next waypoint system to clipboard after opening galaxy map",
+    "copy_on": "Copy next waypoint system to clipboard",
+    "copy_choices": ["Never", "After an FSD jump", "On opening the galaxy map", "Both"],
     "install_prereleases": "Install pre-release versions of Neutron Dancer",
-    "local_router": "Enable Neutron Dancer, the local router (downloads about 1.1 GB of data)",
+    "local_router": "Safety Dancer, the local router (downloads about 1.1 GB of data)",
+    "hidden_routers": "Routers offered in the Route menu",
     "local_delete": "Delete the local route data ({s:.1f} GB)?"
 }
 

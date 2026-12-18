@@ -627,14 +627,23 @@ class UI():
         self.local_lbl.grid(row=11, column=0, columnspan=2, padx=5, sticky=tk.W)
 
 
+    def route_types(self) -> dict:
+        """ The route types the Route menus offer: those not hidden in the settings, and Local once its data is there """
+        hidden:list = getattr(Context.prefs, 'hidden_routers', None) or []
+        return {k: v for k, v in Context.router.route_types.items() if k not in hidden and (k != 'Local' or Context.localdata.ready())}
+
+
     def refresh_route_types(self) -> None:
-        """ Rebuild every route type menu, since Local only appears while it's enabled and its data is there """
-        types:list = [v for k, v in Context.router.route_types.items() if k != 'Local' or Context.localdata.ready()]
+        """ Rebuild every route type menu, as the settings and Local's data change which types are offered """
+        types:dict = self.route_types()
         current:str = self.router.get()  # set_menu resets the shared selection to the first entry
         for p in self.plotters.values():
-            if hasattr(p, 'routedd'): p.routedd.set_menu(types)
+            if hasattr(p, 'routedd'): p.routedd.set_menu(list(types.values()))
         self.router.set(current)
-        if self.sub_fr is self.plot_frames.get('Local') and not Context.localdata.ready(): self.show_frame('Default')
+
+        if Context.router.last_plot not in types and types: Context.router.last_plot = next(iter(types))
+        shown:str|None = next((k for k, f in self.plot_frames.items() if f is self.sub_fr), None)
+        if shown is not None and shown not in types: self.show_frame('Default')
 
 
     def show_error(self, error:str|None = None) -> None:

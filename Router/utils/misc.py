@@ -43,14 +43,10 @@ def get_by_path(dic:dict[str, Any], keys:list[str], default:Any = None) -> Any:
         return default
 
 def save_json(file:str|os.PathLike, data:Any, **kwargs) -> None:
-    """ Write data as JSON through a temporary file, so a crash or an error half way leaves the previous file whole """
-    tmp:str = f"{os.fspath(file)}.tmp"
-    try:
-        with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump(data, f, **kwargs)
-        os.replace(tmp, file)
-    finally:
-        if os.path.exists(tmp): os.remove(tmp)
+    """ Write data as JSON, leaving the previous file whole if it can't be serialised """
+    text:str = json.dumps(data, **kwargs)
+    with open(file, 'w', encoding='utf-8') as f:
+        f.write(text)
 
 @catch_exceptions
 def copy_to_clipboard(parent:tk.Widget|None, text:str = '') -> None:

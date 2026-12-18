@@ -9,9 +9,10 @@ from config import config, user_agent  # type: ignore
 from monitor import monitor # type: ignore
 import edmc_data # type: ignore
 
-from Router.constants import GH_USER, GH_PROJECT, GH_MAIN, NAME, TITLE, DATA_DIR, errs, CarrierStates
+from Router.constants import GH_USER, GH_PROJECT, GH_MAIN, NAME, TITLE, DATA_DIR, COPY_JUMP, COPY_GALMAP, errs, CarrierStates
 from Router.utils.debug import Debug, catch_exceptions
 from Router.utils.updater import Notices, Updater, read_version_file
+from Router.utils.misc import copy_to_clipboard
 
 from Router.context import Context
 from Router.route_manager import Router
@@ -112,8 +113,8 @@ def journal_entry(cmdr:str, is_beta:bool, system:str, station:str, entry:dict, s
             Context.router.jumped(system, entry)
             # Reaching a waypoint's system puts the next system to jump to in the clipboard
             nxt:str = Context.route.next_jump(arrived)
-            if (entry['event'] == 'FSDJump' and nxt and Context.route.locate(arrived) is not None
-                    and getattr(Context.prefs, 'copy_on_jump', True)):
+            if (entry['event'] == 'FSDJump' and nxt and Context.route.system_row(arrived) is not None
+                    and getattr(Context.prefs, 'copy_on', COPY_JUMP) & COPY_JUMP):
                 Debug.logger.info(f"Jumped to {arrived}, copying next waypoint: {nxt}")
                 copy_to_clipboard(Context.ui.parent, nxt)
         case 'CarrierJumpRequest' | 'CarrierLocation' | 'CarrierJumpCancelled' | 'CarrierStats':
@@ -124,7 +125,7 @@ def journal_entry(cmdr:str, is_beta:bool, system:str, station:str, entry:dict, s
         case 'EngineerProgress':
             Context.router.engineer_progress(entry)
         case 'Music' if entry.get('MusicTrack', '') == 'GalaxyMap' and Context.ui.parent and Context.route.jumps_remaining() \
-                and getattr(Context.prefs, 'copy_on_galmap', True) and Context.route.next_jump(system):
+                and getattr(Context.prefs, 'copy_on', COPY_GALMAP) & COPY_GALMAP and Context.route.next_jump(system):
             copy_to_clipboard(Context.ui.parent, Context.route.next_jump(system))
         case 'ShipyardSwap':
             Context.router.swap_ship(entry.get('ShipID', ''))
@@ -134,11 +135,9 @@ def journal_entry(cmdr:str, is_beta:bool, system:str, station:str, entry:dict, s
                     case "prev" | "previous":
                         Context.router.update_route(-1, copy=True)
                     case "next":
-                        Context.router.update_route(1)
+                        Context.router.update_route(1, copy=True)
                     case _ if Context.route.next_jump(system):
                         copy_to_clipboard(Context.ui.parent, Context.route.next_jump(system))
-        case 'Refueling': # Read fuel from Status.json
-            Context.router.fuel_event(state)
         case 'Shutdown':
             if Context.route.route != []: Context.route.jumps = []
             Context.router.save()
@@ -187,12 +186,16 @@ def make_loadout(state:dict) -> dict:
 
 @catch_exceptions
 def dashboard_entry(cmdr:str, is_beta:bool, entry:dict) -> None:
-    if Context.router and Context.router.ship and 'FuelMain' in entry.get('Fuel', {}):
-        Context.router.ship.fuel = entry['Fuel']['FuelMain']
+    if Context.router and 'FuelMain' in entry.get('Fuel', {}):
+        Context.router.fuel_event(entry['Fuel']['FuelMain'])
 
-    if Context.ui.parent and Context.route.jumps_remaining() and entry.get("GuiFocus") == edmc_data.GuiFocusGalaxyMap \
-            and getattr(Context.prefs, 'copy_on_galmap', True) and Context.route.next_jump(Context.router.system):
-        copy_to_clipboard(Context.ui.parent, Context.route.next_jump(Context.router.system))
+    # Status.json changes many times while the galaxy map is open: only opening it copies, so a copy made there stays
+    focus:int|None = entry.get("GuiFocus")
+    opened:bool = focus == edmc_data.GuiFocusGalaxyMap and Context.router is not None and Context.router.gui_focus != focus
+    if Context.router is not None and focus is not None: Context.router.gui_focus = focus
+    nxt:str = Context.route.next_jump(Context.router.system) if opened else ''
+    if nxt and Context.ui.parent and getattr(Context.prefs, 'copy_on', COPY_GALMAP) & COPY_GALMAP:
+        copy_to_clipboard(Context.ui.parent, nxt)
 
     if Context.overlay:
         Context.overlay.dashboard_entry(cmdr, is_beta, entry)

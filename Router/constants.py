@@ -381,7 +381,7 @@ btns:dict = {
     "export_route": "Export for TCE",
     "clear_route": "Clear",
     "show_route": "Show",
-    "edit_plan": "Edit plan…",
+    "edit_plan": "Plan…",
     "save_plan": "Done",
     "export_route": "Export"
 }

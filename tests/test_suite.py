@@ -719,17 +719,42 @@ class TestPrefs:
         assert harness.clipboard.get() == ''
 
     def test_hidden_routers_leave_menus(self, harness:TestHarness) -> None:
-        """ Routers hidden in the settings drop out of the Route menus, and the last plotter moves off them. """
+        """ Hidden routers leave menus, and the last displayed form is remembered separately from the last plot. """
+        harness.plugin.router.last_plot = 'Neutron'
+        harness.plugin.router.last_displayed = 'Neutron'
+        harness.plugin.ui.show_frame('Galaxy')
+        assert harness.plugin.router.last_displayed == 'Galaxy'
+        assert harness.plugin.router.last_plot == 'Neutron'
         harness.config.set(f"{harness.plugin.plugin_name}_hidden_routers", ['Galaxy', 'Trade'])
         harness.plugin.prefs._load_prefs()
-        harness.plugin.router.last_plot = 'Galaxy'
 
         harness.plugin.ui.refresh_route_types()
 
         offered:tuple = harness.plugin.ui.plotters['Neutron'].routedd['values']
         assert PLOTTER_SPECS['Galaxy'].label not in offered and PLOTTER_SPECS['Trade'].label not in offered
         assert PLOTTER_SPECS['Neutron'].label in offered
-        assert harness.plugin.router.last_plot not in ('Galaxy', 'Trade')
+        assert harness.plugin.router.last_displayed == 'Galaxy'
+        assert harness.plugin.router.last_plot == 'Neutron'
+        assert harness.plugin.ui.sub_fr is None
+        assert harness.plugin.ui.router.get() == ''
+
+        harness.config.set(f"{harness.plugin.plugin_name}_hidden_routers", list(harness.plugin.router.route_types))
+        harness.plugin.prefs._load_prefs()
+        harness.plugin.ui.refresh_route_types()
+
+        assert not harness.plugin.ui.plotters['Neutron'].routedd['values']
+        assert harness.plugin.router.last_displayed == 'Galaxy'
+        assert harness.plugin.router.last_plot == 'Neutron'
+
+    def test_empty_last_displayed_falls_back_to_last_plot(self, harness:TestHarness) -> None:
+        router = harness.plugin.router
+        saved = router._as_dict()
+        saved['last_plot'] = 'Neutron'
+        saved['last_displayed'] = ''
+
+        router._from_dict(saved)
+
+        assert router.last_displayed == 'Neutron'
 
     def test_router_listbox_saves(self, harness:TestHarness, monkeypatch) -> None:
         """ Unselected routers are hidden, Safety Dancer follows its entry, and an empty choice changes nothing. """

@@ -378,7 +378,7 @@ class ComboBox(Base):
             self.alt['menu'].delete(0, 'end')
             for item in menu:
                 self.alt['menu'].add_command(label=item, command=tk._setit(self._variable, item))
-            self._variable.set(menu[0])
+            self._variable.set(menu[0] if menu else '')
             self._wire_alt_menu()
 
     def bind(self, sequence:str, func, **kw) -> None:

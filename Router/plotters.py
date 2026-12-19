@@ -22,8 +22,8 @@ from .ship import Ship
 from .engineering import Catalogue, PlanWindow, short_mats
 from threading import Thread
 
-WIDTH3:int = 9
-WIDTH2:int = 14
+WIDTH3:int = 7
+WIDTH2:int = 17
 @dataclass
 class PlotterSpec:
     """ Everything that describes one route-plotting type. """
@@ -52,6 +52,7 @@ class Plotter(ABC):
         self.dest_ac:th.Autocompleter|None = None
         self.route_type = route_type
         self.options:list = PLOTTER_SPECS[route_type].options
+        self.last_plotter:str = ''
 
         # Declared for subclasses that use the shared hop-list widget; each sets these in its
         # own create_frame() before calling _rebuild_hop_rows() (see _create_hop_row etc.)
@@ -129,7 +130,7 @@ class Plotter(ABC):
         ac.set_menu({s: [Context.ui.set_entry, ac] for s in self._sys_menu('dest')})
 
     def start(self) -> str:
-        """ Where a route of this plotter starts unless the commander types another source; '' when unknown """
+        """ Where a route of this plotter starts unless the commander types another source """
         return Context.router.carrier_location if self.starts_from == 'carrier' else Context.router.system
 
     def _create_source(self, parent:th.Frame, row:int, col:int, add_cmd=None) -> None:
@@ -152,6 +153,7 @@ class Plotter(ABC):
         for i, item in enumerate(options):
             if params.get(item, False) == True:
                 lb.selection_set(i)
+
         lb.grid(row=row, column=col, rowspan=int(len(options) / 2)+1, padx=5, pady=5)
 
     def _create_range(self, parent:th.Frame, row:int, col:int, range_val:str = "32.0", width:int=9) -> th.Spinbox:
@@ -187,8 +189,8 @@ class Plotter(ABC):
         th.Tooltip(self.shipdd, tts[tooltip])
         self.shipdd.grid(row=0, column=0, padx=5, pady=5)
 
-        cargo_entry:th.Spinbox = th.Spinbox(ship_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2, width=WIDTH3-2,
-                                            justify=tk.CENTER, name="cargo_entry")
+        cargo_entry:th.Spinbox = th.Spinbox(ship_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2,
+                                            width=WIDTH3, justify=tk.CENTER, name="cargo_entry")
         Context.ui.set_entry(cargo_entry, str(Context.router.cargo))
         th.Tooltip(cargo_entry, tts["cargo"])
         cargo_entry.grid(row=0, column=1, padx=5, pady=5)
@@ -335,11 +337,12 @@ class NeutronPlotter(Plotter):
         # Prototype: range and multiplier come from the ship dropdown
         # self._create_range(col2_fr, 0, 0, str(params.get('range', "32.0")), 13)
 
+        col2_fr.grid_rowconfigure(0, weight=1)
         self.efficiency_slider:th.Scale = th.Scale(col2_fr, from_=0, to=100, resolution=5, orient=tk.HORIZONTAL)
         th.Tooltip(self.efficiency_slider, tts["efficiency"])
-        self.efficiency_slider.grid(row=1, column=0, padx=5, pady=5, sticky=tk.NW)
+        self.efficiency_slider.grid(row=1, column=0, padx=5, pady=5, sticky=tk.SW)
         self.efficiency_slider.set(params.get('efficiency', 60))
-        col2_fr.grid(row=row, column=4, sticky=tk.NW)
+        col2_fr.grid(row=row, column=4, rowspan=2, sticky=tk.NSEW)
 
         row += 1
         # self._create_multiplier(plot_fr, row, params.get('supercharge_multiplier', 4))
@@ -561,7 +564,7 @@ class LocalPlotter(Plotter):
         self.shipdd.grid(row=row, column=col, padx=5, pady=5)
         col += 1
 
-        cargo_entry:th.Spinbox = th.Spinbox(route_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2, width=WIDTH3-2,
+        cargo_entry:th.Spinbox = th.Spinbox(route_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2, width=WIDTH3,
                                             justify=tk.CENTER, name="cargo_entry")
         Context.ui.set_entry(cargo_entry, str(Context.router.cargo))
         cargo_entry.grid(row=row, column=col, padx=5, pady=5)
@@ -569,7 +572,7 @@ class LocalPlotter(Plotter):
         col += 1
 
         reserve:int = round(Context.router.route_params.get('Local', {}).get('reserve_size', 0), 0)
-        self.fuel_res:th.Spinbox = th.Spinbox(route_fr, lbls['fuel_reserve'], width=WIDTH3-2, from_=0, to=64, justify=tk.CENTER)
+        self.fuel_res:th.Spinbox = th.Spinbox(route_fr, lbls['fuel_reserve'], width=WIDTH3, from_=0, to=64, justify=tk.CENTER)
         if reserve != 0: Context.ui.set_entry(self.fuel_res, str(reserve))
         th.Tooltip(self.fuel_res, tts["fuel_reserve"])
         self.fuel_res.grid(row=row, column=5, padx=5, pady=5, sticky=tk.W)
@@ -647,7 +650,7 @@ class EngineerPlotter(Plotter):
         self.shipvar.trace_add("write", Context.ui.ship_selected)
         self.shipvar.trace_add("write", lambda *_: self.update_summary())
 
-        edit:th.Button = th.Button(route_fr, text=btns["edit_plan"], command=self.edit)
+        edit:th.Button = th.Button(route_fr, text=btns["edit_plan"], command=self.edit, width=WIDTH3)
         th.Tooltip(edit, tts["edit_plan"])
         edit.grid(row=1, column=1, padx=5, sticky=tk.W)
 
@@ -787,7 +790,7 @@ class GalaxyPlotter(Plotter):
         self.shipdd.grid(row=row, column=col, padx=5, pady=5)
 
         col += 1
-        cargo_entry:th.Spinbox = th.Spinbox(plot_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2, width=WIDTH3-2, justify=tk.CENTER, name="cargo_entry")
+        cargo_entry:th.Spinbox = th.Spinbox(plot_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2, width=WIDTH3, justify=tk.CENTER, name="cargo_entry")
         Context.ui.set_entry(cargo_entry, str(Context.router.cargo))
         cargo_entry.grid(row=row, column=col, padx=5, pady=5)
         th.Tooltip(cargo_entry, tts["cargo"])
@@ -803,7 +806,7 @@ class GalaxyPlotter(Plotter):
 
         col += 1
         #self.fuel_res:th.Placeholder = th.Placeholder(plot_fr, lbls['fuel_reserve'], width=WIDTH3, justify=tk.CENTER)
-        self.fuel_res:th.Spinbox = th.Spinbox(plot_fr, lbls['fuel_reserve'], width=WIDTH3-2, from_=0, to=64, justify=tk.CENTER)
+        self.fuel_res:th.Spinbox = th.Spinbox(plot_fr, lbls['fuel_reserve'], width=WIDTH3, from_=0, to=64, justify=tk.CENTER)
         if params.get('reserve_size', 0) != 0:
             Context.ui.set_entry(self.fuel_res, str(params.get('reserve_size')))
         th.Tooltip(self.fuel_res, tts["fuel_reserve"])
@@ -915,12 +918,12 @@ class RichesPlotter(Plotter):
         if spec.label == "Expressway to Exomastery" and spec.min_value_slider:
             min_value_slider:th.Scale = th.Scale(col2_fr, from_=0, to=20, resolution=1, orient=tk.HORIZONTAL, name="min_value_entry")
             th.Tooltip(min_value_slider, tts["min_species_value"])
-            min_value_slider.grid(row=r, column=0, padx=5, pady=5, sticky=tk.EW)
+            min_value_slider.grid(row=r, column=0, padx=5, pady=5)
             min_value_slider.set(int(params.get('min_value', spec.min_value or 0)) // 1_000_000)
         elif spec.label == "Road to Riches" and spec.min_value_slider:
             min_value_slider:th.Scale = th.Scale(col2_fr, from_=0, to=3_500_000, resolution=50_000, orient=tk.HORIZONTAL, name="min_value_entry")
             th.Tooltip(min_value_slider, tts["min_body_value"])
-            min_value_slider.grid(row=r, column=0, padx=5, pady=5, sticky=tk.EW)
+            min_value_slider.grid(row=r, column=0, padx=5, pady=5)
             min_value_slider.set(int(params.get('min_value', spec.min_value or 5000)))
         col2_fr.grid(row=row, column=4, columnspan=2, rowspan=3, sticky=tk.N)
 
@@ -1057,7 +1060,7 @@ class TradePlotter(Plotter):
         # Row 2: starting capital and cargo capacity
         row += 1; col = 0
         #starting_capital_entry:th.Placeholder = th.Placeholder(plot_fr, lbls['starting_capital'], width=WIDTH3, justify=tk.CENTER, name="starting_capital_entry")
-        starting_capital_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['starting_capital'], from_=1000, to=10000000, increment=1000, width=WIDTH3-2, justify=tk.CENTER, name="starting_capital_entry")
+        starting_capital_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['starting_capital'], from_=1000, to=10000000, increment=1000, width=WIDTH3, justify=tk.CENTER, name="starting_capital_entry")
         Context.ui.set_entry(starting_capital_entry, str(params.get('starting_capital', 1000)))
         th.Tooltip(starting_capital_entry, tts["starting_capital"])
         starting_capital_entry.grid(row=row, column=col, padx=5, pady=5)
@@ -1065,14 +1068,14 @@ class TradePlotter(Plotter):
         col += 1
         #max_cargo_entry:th.Placeholder = th.Placeholder(plot_fr, lbls['max_cargo'], width=WIDTH3, justify=tk.CENTER,
         # name="max_cargo_entry")
-        max_cargo_entry:th.Spinbox = th.Spinbox(plot_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2, width=WIDTH3-2, justify=tk.CENTER, name="max_cargo_entry")
+        max_cargo_entry:th.Spinbox = th.Spinbox(plot_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2, width=WIDTH3, justify=tk.CENTER, name="max_cargo_entry")
         Context.ui.set_entry(max_cargo_entry, str(params.get('max_cargo', 7)))
         th.Tooltip(max_cargo_entry, tts["max_cargo"])
         max_cargo_entry.grid(row=row, column=col, padx=5, pady=5)
 
         col += 1
         #max_hops_entry:th.Placeholder = th.Placeholder(plot_fr, lbls['max_hops'], width=WIDTH3, justify=tk.CENTER, name="max_hops_entry")
-        max_hops_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_hops'], from_=1, to=100, width=WIDTH3-2, justify=tk.CENTER, name="max_hops_entry")
+        max_hops_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_hops'], from_=1, to=100, width=WIDTH3, justify=tk.CENTER, name="max_hops_entry")
         Context.ui.set_entry(max_hops_entry, str(params.get('max_hops', 5)))
         th.Tooltip(max_hops_entry, tts["max_hops"])
         max_hops_entry.grid(row=row, column=col, padx=5, pady=5)
@@ -1081,7 +1084,7 @@ class TradePlotter(Plotter):
 
         row += 1; col = 0
         #max_hop_distance_entry:th.Placeholder = th.Placeholder(plot_fr, lbls['max_hop_distance'], width=WIDTH3, justify=tk.CENTER, name="max_hop_distance_entry")
-        max_hop_distance_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_hop_distance'], from_=5, to=120, width=WIDTH3-2, justify=tk.CENTER, name="max_hop_distance_entry")
+        max_hop_distance_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_hop_distance'], from_=5, to=120, width=WIDTH3, justify=tk.CENTER, name="max_hop_distance_entry")
         Context.ui.set_entry(max_hop_distance_entry, str(params.get('max_hop_distance', 50)))
         th.Tooltip(max_hop_distance_entry, tts["max_hop_distance"])
         max_hop_distance_entry.grid(row=row, column=col, padx=5, pady=5)
@@ -1089,14 +1092,14 @@ class TradePlotter(Plotter):
         # Row 4: max distance to arrival and max market age
         col += 1
         #max_distance_entry:th.Placeholder = th.Placeholder(plot_fr, lbls['max_distance'], width=WIDTH3, justify=tk.CENTER, name="max_distance_entry")
-        max_distance_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_distance'], from_=0, to=500_000, increment=100, width=WIDTH3-2, justify=tk.CENTER, name="max_distance_entry")
+        max_distance_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_distance'], from_=0, to=500_000, increment=100, width=WIDTH3, justify=tk.CENTER, name="max_distance_entry")
         Context.ui.set_entry(max_distance_entry, str(params.get('max_system_distance', 5_000)))
         th.Tooltip(max_distance_entry, tts["max_distance"])
         max_distance_entry.grid(row=row, column=col, padx=5, pady=5)
 
         col += 1
         #max_price_age_entry:th.Placeholder = th.Placeholder(plot_fr, lbls['max_price_age'], width=WIDTH3, justify=tk.CENTER, name="max_price_age_entry")
-        max_price_age_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_price_age'], from_=0, to=720, width=WIDTH3-2, justify=tk.CENTER, name="max_price_age_entry")
+        max_price_age_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_price_age'], from_=0, to=720, width=WIDTH3, justify=tk.CENTER, name="max_price_age_entry")
         if params.get('max_price_age_days'):
             Context.ui.set_entry(max_price_age_entry, str(params.get('max_price_age_days')))
         th.Tooltip(max_price_age_entry, tts["max_price_age"])
@@ -1415,13 +1418,13 @@ class BoxelPlotter(Plotter):
         boxel_ac.grid(row=0, column=0, padx=5, pady=5)
 
         start_entry:th.Spinbox = th.Spinbox(fields_fr, placeholder=lbls['start_num'], from_=0, to=9999,
-                                             width=WIDTH3-2, justify=tk.CENTER, name="start_entry")
+                                             width=WIDTH3, justify=tk.CENTER, name="start_entry")
         start_entry.set_text(str(params.get('start', '')), False)
         th.Tooltip(start_entry, tts["start_num"])
         start_entry.grid(row=0, column=1, padx=5, pady=5)
 
         end_entry:th.Spinbox = th.Spinbox(fields_fr, placeholder=lbls['end_num'], from_=0, to=9999,
-                                           width=WIDTH3-2, justify=tk.CENTER, name="end_entry")
+                                           width=WIDTH3, justify=tk.CENTER, name="end_entry")
         end_entry.set_text(str(params.get('end', '')), False)
         th.Tooltip(end_entry, tts["end_num"])
         end_entry.grid(row=0, column=2, padx=5, pady=5)

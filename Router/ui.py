@@ -73,6 +73,8 @@ class UI():
         self.router:tk.StringVar = tk.StringVar()
         self.router.set('Galaxy Plotter')  # Set default value
 
+        self.last_displayed:str = Context.router.last_plot
+
         self.progbar:th.Progressbar # Overall progress bar
 
         view_fr:th.Frame = th.Frame(self.frame)
@@ -97,11 +99,11 @@ class UI():
 
         self.sub_fr:th.Frame|None = None
         self.view.button("hide", text=btns["cancel"], tooltip=tts["cancel"])
-        self._place_cancel(Context.router.last_plot)
+        self._place_cancel(self.last_displayed)
         if Context.route.route != []:
             self.show_frame('Route')
         elif not self.view.hidden:
-            self.show_frame(Context.router.last_plot)
+            self.show_frame(self.last_displayed)
 
         # Wait a while before deciding if we should show the update text
         parent.after(30000, self.show_plugin_update)
@@ -191,6 +193,9 @@ class UI():
     @catch_exceptions
     def show_frame(self, which:str, destroy:bool = False) -> None:
         """ Display the chosen frame, expanding or collapsing the view to match """
+        if which not in ('Route', 'Default') and which not in self.route_types():
+            which = 'Default'
+
         self.hide_error()
         self._show_busy_gui(False)
         Context.router.cancel_plot = True # tell router to stop plotting if it's currently doing so
@@ -217,6 +222,7 @@ class UI():
             case _:
                 self.sub_fr = self.plot_frames[which]
                 self.router.set(Context.router.route_types[which])
+                self.last_displayed = which
 
                 # Opening the plotters starts from the current system, or the carrier's for a carrier route; switching
                 # between them keeps what was typed
@@ -243,7 +249,7 @@ class UI():
             self.show_frame('Default')
             return
 
-        if self.sub_fr is None: self.show_frame(Context.router.last_plot)
+        if self.sub_fr is None: self.show_frame(self.last_displayed)
 
 
     def _place_cancel(self, which:str) -> None:
@@ -274,7 +280,7 @@ class UI():
         self.route_lbl.grid(row=0, column=0, pady=5)
         self.busyimg:th.Label = th.Label(busy_fr, justify=tk.CENTER)
         self.busyimg.grid(row=1, column=0, pady=10)
-        cancel:th.Button = th.Button(busy_fr, text=btns["cancel"], command=lambda: self.show_frame(Context.router.last_plot))
+        cancel:th.Button = th.Button(busy_fr, text=btns["cancel"], command=lambda: self.show_frame(self.last_displayed))
         cancel.grid(row=2, column=0, pady=5)
         return busy_fr
 
@@ -592,7 +598,7 @@ class UI():
             self._update_item('all', 'source_ac', Context.router.dest)
             self._update_item('all', 'dest_ac', Context.router.src)
 
-        self.show_frame(Context.router.last_plot)
+        self.show_frame(self.last_displayed)
         Context.router.clear_route()
 
 
@@ -600,7 +606,7 @@ class UI():
     def import_route(self) -> None:
         if Context.router == None or Context.router.import_route() == False:
             Debug.logger.error(f"Failed to load route {self.error_lbl['text']}")
-            self.show_frame(Context.router.last_plot)
+            self.show_frame(self.last_displayed)
             self.show_error(self.error_lbl['text'])
             return
 
@@ -636,12 +642,11 @@ class UI():
     def refresh_route_types(self) -> None:
         """ Rebuild every route type menu, as the settings and Local's data change which types are offered """
         types:dict = self.route_types()
-        current:str = self.router.get()  # set_menu resets the shared selection to the first entry
+        current:str = self.router.get()
         for p in self.plotters.values():
             if hasattr(p, 'routedd'): p.routedd.set_menu(list(types.values()))
-        self.router.set(current)
+        self.router.set(current if current in types.values() else '')
 
-        if Context.router.last_plot not in types and types: Context.router.last_plot = next(iter(types))
         shown:str|None = next((k for k, f in self.plot_frames.items() if f is self.sub_fr), None)
         if shown is not None and shown not in types: self.show_frame('Default')
 

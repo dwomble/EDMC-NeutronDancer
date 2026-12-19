@@ -103,15 +103,22 @@ class Prefs:
                     cb.bind('<<ComboboxSelected>>', lambda e, c=cb, v=var: v.set(c.current()))
                     cb.grid(row=row, column=col, padx=5, pady=5, sticky=tk.W)
                 case 'routers':
-                    self.router_names = list(Context.router.route_types)
+                    height:int = 5
                     nb.Label(prefsfr, text=k.desc).grid(row=row, column=col, padx=10, pady=5, sticky=tk.NW)
                     col += 1
-                    lb:tk.Listbox = tk.Listbox(prefsfr, selectmode=tk.MULTIPLE, exportselection=False, height=len(self.router_names), width=0)
+                    lbfr:nb.Frame = nb.Frame(prefsfr, height=height)
+                    lbfr.grid(row=row, column=col, padx=10, pady=5, sticky=tk.NW)
+                    lbfr.rowconfigure(0, weight=1); lbfr.columnconfigure(0, weight=1)
+                    self.router_names = list(Context.router.route_types)
+                    scrollbar:tk.Scrollbar = tk.Scrollbar(lbfr, orient=tk.VERTICAL)
+                    lb:tk.Listbox = tk.Listbox(lbfr, selectmode=tk.MULTIPLE, exportselection=False, height=height, width=0, yscrollcommand=scrollbar.set)
+                    scrollbar.config(command=lb.yview)
                     for i, n in enumerate(self.router_names):
-                        lb.insert(tk.END, cnf['local_router'] if n == 'Local' else Context.router.route_types[n])
+                        lb.insert(tk.END, Context.router.route_types[n])
                         if n not in getattr(self, k.name): lb.selection_set(i)
                     lb.bind('<<ListboxSelect>>', lambda e, w=lb: setattr(self, 'chosen', w.curselection()))
-                    lb.grid(row=row, column=col, padx=5, pady=5, sticky=tk.W)
+                    lb.grid(row=0, column=0, sticky=tk.W)
+                    scrollbar.grid(row=0, column=1, sticky=tk.NS)
                     self.chosen = ()
 
             row += 1; col = 0

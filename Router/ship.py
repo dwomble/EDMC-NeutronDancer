@@ -95,6 +95,8 @@ class Ship:
             gfb:dict = [f for f in Context.modules if f['symbol'].lower() == gfbs[0].lower()][0]
             self.range_boost = gfb.get('jumpboost', 0.0) # range boost from guardian FSD booster
 
+        self.cargo_capacity:int = get_by_path(entry, ['CargoCapacity'], 0)  # cargo capacity
+
         # Base range calculation
         self.range:float = self.get_range()
 

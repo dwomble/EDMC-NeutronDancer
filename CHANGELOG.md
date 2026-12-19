@@ -8,6 +8,7 @@
 
 ### Changes
 
+* All plotters now just use ship to determine required parameters instead of a mix of manual entry and calculated values.
 * Choose which routers the Route menu offers in the plugin's settings. Safety Dancer is switched on by selecting it there, and it and the new Earth-like, Ammonia and Rocky/HMC World routes start unselected
 * The two clipboard checkboxes are now one setting: copy the next waypoint never, after an FSD jump, on opening the galaxy map, or both. Existing choices carry over
 * For anyone who never saved the plugin's settings, the clipboard setting now defaults to Both, so copying after a jump is now on. It used to be off, although its checkbox showed it ticked
@@ -28,6 +29,7 @@
   * Fixed a refitted ship's new loadout being overwritten by the old one on a ship swap or exit
   * Fixed a misleading "no response" error when a route server returns an error page instead of its usual reply
   * Fixed a save that fails part way leaving a cut-short route or ship file
+  * Preload busy animation images to prevent delay on first plot
 
 ## v4.0.0 2026-12-04
 

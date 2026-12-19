@@ -27,6 +27,8 @@ from .route import Route
 from .context import Context
 from .plotters import PLOTTER_SPECS
 
+SPINNER_BATCH_SIZE:int = 4
+
 @singleton
 class UI():
     """
@@ -108,6 +110,7 @@ class UI():
         # Wait a while before deciding if we should show the update text
         parent.after(30000, self.show_plugin_update)
         parent.after(15000, self.show_notice)
+        self.frame.after_idle(self._preload_spinner)
 
 
     @catch_exceptions
@@ -272,6 +275,8 @@ class UI():
         self.frameCnt:int = 44
         self.frameSpd:int = 50
         self.frames:list = []
+        self.spinner_sheet:tk.PhotoImage|None = None
+        self.show_spinner:bool = False
 
         busy_fr:th.Frame = th.Frame(parent)
         busy_fr.grid_columnconfigure(0, weight=1)
@@ -503,6 +508,7 @@ class UI():
                 cargo:int = Context.router.cargo if ship.id == Context.router.ship_id else 0
                 self._update_item("all", "cargo_entry", str(cargo))
                 self._update_item("all", "range_entry", str(ship.get_range(cargo)))
+                self._update_item("all", "cargo_cap", str(ship.cargo_capacity))
 
                 for p in self.plotters.values():
                     if hasattr(p, 'multiplier'): p.multiplier.set(ship.supercharge_multiplier)
@@ -665,24 +671,42 @@ class UI():
 
 
     @catch_exceptions
+    def _preload_spinner(self) -> None:
+        """ Build the spinner frames in small batches without delaying the first plot. """
+        if len(self.frames) >= self.frameCnt:
+            return
+
+        if self.spinner_sheet is None:
+            self.spinner_sheet = tk.PhotoImage(file=os.path.join(Context.plugin_dir, ASSET_DIR, "progress_sheet.png"))
+
+        sheet:tk.PhotoImage = self.spinner_sheet
+        w:int = sheet.width() // self.frameCnt
+        end:int = min(len(self.frames) + SPINNER_BATCH_SIZE, self.frameCnt)
+        for i in range(len(self.frames), end):
+            frame:tk.PhotoImage = tk.PhotoImage()
+            frame.tk.call(frame, 'copy', sheet, '-from', i * w, 0, (i + 1) * w, sheet.height())
+            self.frames.append(frame)
+
+        if len(self.frames) < self.frameCnt:
+            self.frame.after_idle(self._preload_spinner)
+        else:
+            self.spinner_sheet = None
+
+
+    @catch_exceptions
     def _show_busy_gui(self, enable:bool) -> None:
         """ Activate/deactivate the plot gui (show a progress icon) """
         def update(ind) -> None:
             if self.busy_fr == None or self.show_spinner == False: return
-            self.busyimg.configure(image=self.frames[ind], anchor=tk.CENTER)
+            if not self.frames:
+                self.busy_fr.after(self.frameSpd, update, ind)
+                return
+            self.busyimg.configure(image=self.frames[ind % len(self.frames)], anchor=tk.CENTER)
             self.busy_fr.after(self.frameSpd, update, (ind + 1) % self.frameCnt)
 
         self.show_spinner:bool = enable
         # Show the busy image
         if enable == True:
-            if not self.frames:
-                sheet:tk.PhotoImage = tk.PhotoImage(file=os.path.join(Context.plugin_dir, ASSET_DIR, "progress_sheet.png"))
-                w:int = sheet.width() // self.frameCnt
-                for i in range(self.frameCnt):
-                    frame:tk.PhotoImage = tk.PhotoImage()
-                    frame.tk.call(frame, 'copy', sheet, '-from', i * w, 0, (i + 1) * w, sheet.height())
-                    self.frames.append(frame)
-
             if self.sub_fr: self.sub_fr.grid_remove()
             self.route_lbl['text'] = lbls["plotting"].format(s=Context.router.src, d=Context.router.dest)
             self.busy_fr.grid(row=2, column=0, padx=10, pady=10, sticky=tk.NSEW)

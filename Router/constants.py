@@ -220,6 +220,7 @@ lbls:dict = {
     "neutron_router": "Neutron Plotter",
     "galaxy_router": "Galaxy Plotter",
     "cargo": "Cargo",
+    "cargo_cap": "Cargo Capacity",
     "fuel_reserve": "Fuel Reserve",
     "radius": "Search Radius",
     "max_results": "Max Systems",

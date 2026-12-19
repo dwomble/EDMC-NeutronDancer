@@ -721,9 +721,9 @@ class TestPrefs:
     def test_hidden_routers_leave_menus(self, harness:TestHarness) -> None:
         """ Hidden routers leave menus, and the last displayed form is remembered separately from the last plot. """
         harness.plugin.router.last_plot = 'Neutron'
-        harness.plugin.router.last_displayed = 'Neutron'
+        harness.plugin.ui.last_displayed = 'Neutron'
         harness.plugin.ui.show_frame('Galaxy')
-        assert harness.plugin.router.last_displayed == 'Galaxy'
+        assert harness.plugin.ui.last_displayed == 'Galaxy'
         assert harness.plugin.router.last_plot == 'Neutron'
         harness.config.set(f"{harness.plugin.plugin_name}_hidden_routers", ['Galaxy', 'Trade'])
         harness.plugin.prefs._load_prefs()
@@ -733,7 +733,7 @@ class TestPrefs:
         offered:tuple = harness.plugin.ui.plotters['Neutron'].routedd['values']
         assert PLOTTER_SPECS['Galaxy'].label not in offered and PLOTTER_SPECS['Trade'].label not in offered
         assert PLOTTER_SPECS['Neutron'].label in offered
-        assert harness.plugin.router.last_displayed == 'Galaxy'
+        assert harness.plugin.ui.last_displayed == 'Galaxy'
         assert harness.plugin.router.last_plot == 'Neutron'
         assert harness.plugin.ui.sub_fr is None
         assert harness.plugin.ui.router.get() == ''
@@ -743,36 +743,26 @@ class TestPrefs:
         harness.plugin.ui.refresh_route_types()
 
         assert not harness.plugin.ui.plotters['Neutron'].routedd['values']
-        assert harness.plugin.router.last_displayed == 'Galaxy'
+        assert harness.plugin.ui.last_displayed == 'Galaxy'
         assert harness.plugin.router.last_plot == 'Neutron'
 
-    def test_empty_last_displayed_falls_back_to_last_plot(self, harness:TestHarness) -> None:
-        router = harness.plugin.router
-        saved = router._as_dict()
-        saved['last_plot'] = 'Neutron'
-        saved['last_displayed'] = ''
-
-        router._from_dict(saved)
-
-        assert router.last_displayed == 'Neutron'
-
-    def test_router_listbox_saves(self, harness:TestHarness, monkeypatch) -> None:
+    def test_router_checkbuttons_save(self, harness:TestHarness, monkeypatch) -> None:
         """ Unselected routers are hidden, Safety Dancer follows its entry, and an empty choice changes nothing. """
         monkeypatch.setattr(harness.plugin.localdata, 'check_local_data', lambda: None)
         prefs = harness.plugin.prefs
         prefs.prefs_frame(harness.parent)
         name:str = harness.plugin.plugin_name
 
-        prefs.chosen = tuple(i for i, n in enumerate(prefs.router_names) if n not in ('Boxel', 'Local'))
+        for n, v in prefs.router_vars.items(): v.set(n not in ('Boxel', 'Local'))
         prefs.save_prefs()
         assert harness.config.get(f"{name}_hidden_routers") == ['Local', 'Boxel'] and prefs.hidden_routers == ['Local', 'Boxel']
         assert harness.config.get_bool(f"{name}_local_router") is False
 
-        prefs.chosen = tuple(i for i, n in enumerate(prefs.router_names) if n != 'Boxel')
+        prefs.router_vars['Local'].set(True)
         prefs.save_prefs()
         assert harness.config.get_bool(f"{name}_local_router") is True
 
-        prefs.chosen = ()
+        for v in prefs.router_vars.values(): v.set(False)
         prefs.save_prefs()
         assert harness.config.get(f"{name}_hidden_routers") == ['Boxel']
 
@@ -789,7 +779,8 @@ class TestShipLoadout:
         harness.fire_event({**router.ship.loadout, 'event': 'Loadout', 'UnladenMass': router.ship.loadout['UnladenMass'] + 100})
 
         assert router.ship.base_mass == pytest.approx(old_mass + 100)
-        assert harness.plugin.ui.get_item('Neutron', 'range_entry') == str(router.ship.get_range(router.cargo))
+        rng:str = f"{router.ship.get_range(router.cargo):.2f}"
+        assert harness.plugin.ui.plotters['Neutron']._ship_range() == (rng, router.ship.supercharge_multiplier)
 
         router.save()
         router.ship = None # read it back from its file
@@ -1822,20 +1813,21 @@ class TestPlotMethods:
         assert harness.plugin.ui.query_edgis('Colon') == ['Colonia', 'Colonia Hub']
 
     def test_edgis_plotter_calls_plot_route(self, harness:TestHarness) -> None:
-        """ The EDGIS plotter sends its fields, the multiplier and the selected ship. """
+        """ The EDGIS plotter sends its fields, and the selected ship with its range and multiplier. """
         harness.play_sequence('loadout')
         ui = harness.plugin.ui
         fr = ui.plot_frames['EDGIS']
         fr.nametowidget("source_ac").set_text("Sol", False)
         fr.nametowidget("dest_ac").set_text("Colonia", False)
-        fr.nametowidget("range_entry").set_text("58.5", False)
-        ui.plotters['EDGIS'].multiplier.set(6)
         _respond('post', 200, {'source': 'Sol', 'jumps': [{'system': 'Colonia', 'x': 0, 'y': 0, 'z': 0, 'type': 'boost',
                                                            'distance_jumped': 300.0, 'distance_left': 0.0}]})
 
         which, params = _plot(harness, ui.plotters['EDGIS'])
         assert which == 'EDGIS'
-        assert {k: params[k] for k in ('from', 'to', 'range', 'supercharge')} == {'from': 'Sol', 'to': 'Colonia', 'range': '58.5', 'supercharge': 6}
+        ship = harness.plugin.router.ship
+        rng:str = f"{ship.get_range(harness.plugin.router.cargo):.2f}"
+        assert {k: params[k] for k in ('from', 'to', 'range', 'supercharge')} == \
+            {'from': 'Sol', 'to': 'Colonia', 'range': rng, 'supercharge': ship.supercharge_multiplier}
         assert params['ship'] == harness.plugin.router.ship_id
         assert params['fuel'] is True
 
@@ -2228,13 +2220,12 @@ class TestPlotMethods:
 
         neutron_fr.nametowidget("source_ac").set_text("Sol", False)
         neutron_fr.nametowidget("dest_ac").set_text("Colonia", False)
-        neutron_fr.nametowidget("range_entry").set_text("50", False)
 
         which, params = _plot(harness, ui.plotters['Neutron'])
         assert which == 'Neutron'
         assert params['from'] == 'Sol'
         assert params['to'] == 'Colonia'
-        assert params['range'] == '50'
+        assert params['range'] == ui.plotters['Neutron']._ship_range()[0]
         assert params['via'] == []
 
     def test_neutron_plotter_via_hops(self, harness:TestHarness) -> None:
@@ -2245,7 +2236,6 @@ class TestPlotMethods:
 
         neutron_fr.nametowidget("source_ac").set_text("Sol", False)
         neutron_fr.nametowidget("dest_ac").set_text("Colonia", False)
-        neutron_fr.nametowidget("range_entry").set_text("50", False)
 
         assert len(plotter.hop_rows) == 0
         plotter._add_hop_row(-1)
@@ -2275,7 +2265,6 @@ class TestPlotMethods:
 
         rtor_fr.nametowidget("source_ac").set_text("Colonia", False)
         rtor_fr.nametowidget("dest_ac").set_text("", False)  # blank destination -> circular tour
-        rtor_fr.nametowidget("range_entry").set_text("50", False)
         rtor_fr.nametowidget("radius_entry").set_text("40", False)
         rtor_fr.nametowidget("max_results_entry").set_text("20", False)
 
@@ -2293,7 +2282,6 @@ class TestPlotMethods:
         rtor_fr = ui.plot_frames['RtoR']
 
         rtor_fr.nametowidget("source_ac").set_text("Colonia", False)
-        rtor_fr.nametowidget("range_entry").set_text("50", False)
         rtor_fr.nametowidget("radius_entry").set_text("40", False)
         rtor_fr.nametowidget("max_results_entry").set_text("20", False)
         rtor_fr.nametowidget("dest_ac").put_placeholder()  # force the placeholder-shown state
@@ -2316,7 +2304,6 @@ class TestPlotMethods:
 
         fr.nametowidget("source_ac").set_text("Colonia", False)
         fr.nametowidget("dest_ac").set_text("", False)
-        fr.nametowidget("range_entry").set_text("50", False)
         fr.nametowidget("radius_entry").set_text("40", False)
         fr.nametowidget("max_results_entry").set_text("20", False)
 
@@ -2334,7 +2321,6 @@ class TestPlotMethods:
 
         fr.nametowidget("source_ac").set_text("Colonia", False)
         fr.nametowidget("dest_ac").set_text("", False)
-        fr.nametowidget("range_entry").set_text("50", False)
         fr.nametowidget("radius_entry").set_text("30", False)
         fr.nametowidget("max_results_entry").set_text("10", False)
         fr.nametowidget("min_value_entry").set(5)  # 5 million credits
@@ -2399,7 +2385,6 @@ class TestPlotMethods:
 
         fr.nametowidget("source_ac").set_text("Sol", False)
         fr.nametowidget("dest_ac").set_text("", False)
-        fr.nametowidget("range_entry").set_text("50", False)
 
         plotter._add_hop_row(-1)
         plotter.hop_rows[0]['ac'].set_text("Deciat", False)
@@ -2411,7 +2396,7 @@ class TestPlotMethods:
         assert params['source'] == 'Sol'
         assert 'final_destination' not in params
         assert params['destination'] == ['Deciat', 'Colonia']
-        assert params['range'] == '50'
+        assert params['range'] == ui.plotters['Tourist']._ship_range()[0]
 
     def test_tourist_plotter_final_destination_set(self, harness:TestHarness) -> None:
         """A non-blank final destination should be validated and included."""
@@ -2421,7 +2406,6 @@ class TestPlotMethods:
 
         fr.nametowidget("source_ac").set_text("Sol", False)
         fr.nametowidget("dest_ac").set_text("Colonia", False)
-        fr.nametowidget("range_entry").set_text("50", False)
         plotter._add_hop_row(-1)
         plotter.hop_rows[0]['ac'].set_text("Deciat", False)
 
@@ -2436,7 +2420,6 @@ class TestPlotMethods:
 
         fr.nametowidget("source_ac").set_text("Sol", False)
         fr.nametowidget("dest_ac").set_text("Colonia", False)
-        fr.nametowidget("range_entry").set_text("50", False)
 
         _, params = _plot(harness, plotter)
         assert params['destination'] == 'Colonia'
@@ -2701,6 +2684,7 @@ class TestLocalRouting:
         for kind, idx in _synthetic_build(tmp_path).items(): idx.save(tmp_path / 'data' / kind)
         assert not harness.plugin.localdata.ready()  # data present, but the local router is still off
         harness.config.set(f"{harness.plugin.plugin_name}_local_router", True)
+        harness.plugin.prefs.hidden_routers = []
         assert harness.plugin.localdata.ready()
 
         # Opening the Local plotter loads the indexes in the background, ready for the first plot
@@ -2925,8 +2909,7 @@ class TestUIFunctions:
         # Switch UI to this ship and verify fields update
         ui.switch_ship(ship)
         assert ui.plotters['Galaxy'].shipvar.get() == ship.name
-        assert ui.plotters['Neutron'].multiplier.get() == ship.supercharge_multiplier
-        assert ui.get_item('Neutron', 'range_entry') == str(ship.get_range(harness.plugin.router.cargo))
+        assert ui.plotters['Neutron'].shipvar.get() == ship.name
 
     def test_progress(self, harness:TestHarness):
         """ Test _progress() method"""
@@ -2968,9 +2951,8 @@ class TestUIFunctions:
         ui = harness.plugin.ui
         ui.update_cargo(12)
 
-        # Update cargo and verify cargo and range entries update
         assert ui.get_item('Galaxy', 'cargo_entry') == '12'
-        assert ui.get_item('Neutron', 'range_entry') == str(harness.plugin.router.ship.get_range(12))
+        assert ui.get_item('Neutron', 'cargo_entry') == '12'
 
     def test_show_notice_displays_pending_notice(self, harness:TestHarness) -> None:
         ui = harness.plugin.ui

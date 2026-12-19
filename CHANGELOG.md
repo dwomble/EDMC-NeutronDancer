@@ -4,18 +4,22 @@
 
 ### New Features
 
-* The EDGIS Neutron Plotter, with an optional fuel check that adds the scoop stops a route needs and refuses a route that would strand the ship (thanks [aymeric45](https://github.com/aymeric45))
+* The [EDGIS Neutron Plotter](https://edgis.elitedangereuse.fr/?tool=route), with an optional fuel check that adds the scoop stops a route needs and refuses a route that would strand the ship (thanks [aymeric45](https://github.com/aymeric45))
+* Plugin setting to personalize your list of routers (there are 15 in total).
 
 ### Changes
 
 * All plotters now just use ship to determine required parameters instead of a mix of manual entry and calculated values.
-* Choose which routers the Route menu offers in the plugin's settings. Safety Dancer is switched on by selecting it there, and it and the new Earth-like, Ammonia and Rocky/HMC World routes start unselected
-* The two clipboard checkboxes are now one setting: copy the next waypoint never, after an FSD jump, on opening the galaxy map, or both. Existing choices carry over
-* For anyone who never saved the plugin's settings, the clipboard setting now defaults to Both, so copying after a jump is now on. It used to be off, although its checkbox showed it ticked
+* The two clipboard copy checkboxes are now one setting:
+  * Never
+  * After an FSD jump
+  * On opening the galaxy map
+  * Both
+* For anyone who never saved the plugin's settings, the default is Both.
 * Route following, clipboard and plotting improvements (thanks [aymeric45](https://github.com/aymeric45))
   * Plotters' source system is filled in with your current system, or the carrier's for the Fleet Carrier plotter
   * Copies to the clipboard are always the next system to jump to, so on body and trade routes it's the next system rather than the one you're in
-  * The `!nd next` and `!nd prev` commands and hotkeys copy the new waypoint, when copying after a jump is on
+  * The `!nd next` and `!nd prev` commands and hotkeys copy the new waypoint, when copying after a jump is enabled
   * Opening the galaxy map copies once, so a system copied while in the map isn't overwritten
   * Overlay alerts follow the system you're in, and the refuel alert clears as soon as the tanks are full
   * Routes are exported as UTF-8, as they're imported

@@ -326,7 +326,7 @@ tts:dict = {
     "speed": "{j} jumps per hour, {d} Ly/hour",
     "releasenotes": "Release notes:\n{c}",
     "select_ship": "Select ship for which to plot route",
-    "edgis_ship": "Ship whose fuel EDGIS checks when Check fuel is ticked",
+    "edgis_ship": "Ship to plot for: its range, and its fuel when Check fuel is ticked",
     "edgis_fuel": "Send EDGIS the ship's modules, fuel and cargo so it checks every jump's fuel and adds the scoop stops the route needs. Untick it to plot without fuel, sending no loadout",
     "galaxy_options": "Galaxy plotter options (see help page for details)",
     "cargo": "Tonnes of cargo carried",

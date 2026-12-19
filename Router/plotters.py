@@ -176,6 +176,34 @@ class Plotter(ABC):
             th.Tooltip(rb, tts[tt])
             rb.grid(row=row, column=col, columnspan=1 if col == 1 else 4, padx=5, pady=5)
 
+    def _create_ship(self, parent:th.Frame, tooltip:str = 'select_ship') -> th.Frame:
+        """ A ship dropdown and cargo entry, in a frame for the caller to place """
+        ship_fr:th.Frame = th.Frame(parent)
+        names:list = Context.router.shipnames()
+        ship:Ship|None = Context.router.menu_ship or Context.router.ship
+        self.shipvar:tk.StringVar = tk.StringVar(ship_fr, value=ship.name if ship else names[0] if names else '')
+        self.shipvar.trace_add("write", Context.ui.ship_selected)
+        self.shipdd:th.ComboBox = th.ComboBox(ship_fr, self.shipvar, values=names, width=WIDTH2)
+        th.Tooltip(self.shipdd, tts[tooltip])
+        self.shipdd.grid(row=0, column=0, padx=5, pady=5)
+
+        cargo_entry:th.Spinbox = th.Spinbox(ship_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2, width=WIDTH3-2,
+                                            justify=tk.CENTER, name="cargo_entry")
+        Context.ui.set_entry(cargo_entry, str(Context.router.cargo))
+        th.Tooltip(cargo_entry, tts["cargo"])
+        cargo_entry.grid(row=0, column=1, padx=5, pady=5)
+        return ship_fr
+
+    def _ship_range(self) -> tuple|None:
+        """ The chosen ship's range with its cargo, and its supercharge multiplier; None if there's no ship """
+        ship:Ship|None = Context.router.load_ship(self.shipvar.get()) if self.shipvar.get() else None
+        if not ship or not self.frame:
+            Context.ui.show_error(errs["no_ships"])
+            return None
+
+        cargo:str = self.frame.nametowidget("cargo_entry").get().strip()
+        return f"{ship.get_range(int(cargo) if cargo.isdigit() else 0):.2f}", ship.supercharge_multiplier
+
     # Shared hop-list widget: a caller-placed "+" beside the source field starts the list
     # (_add_hop_row(-1)); each row then gets its own "-"/"+" to remove itself or insert below.
 
@@ -304,7 +332,8 @@ class NeutronPlotter(Plotter):
 
         # Range and efficiency
         col2_fr:th.Frame = th.Frame(plot_fr)
-        self._create_range(col2_fr, 0, 0, str(params.get('range', "32.0")), 13)
+        # Prototype: range and multiplier come from the ship dropdown
+        # self._create_range(col2_fr, 0, 0, str(params.get('range', "32.0")), 13)
 
         self.efficiency_slider:th.Scale = th.Scale(col2_fr, from_=0, to=100, resolution=5, orient=tk.HORIZONTAL)
         th.Tooltip(self.efficiency_slider, tts["efficiency"])
@@ -313,7 +342,8 @@ class NeutronPlotter(Plotter):
         col2_fr.grid(row=row, column=4, sticky=tk.NW)
 
         row += 1
-        self._create_multiplier(plot_fr, row, params.get('supercharge_multiplier', 4))
+        # self._create_multiplier(plot_fr, row, params.get('supercharge_multiplier', 4))
+        self._create_ship(plot_fr).grid(row=row, column=0, columnspan=5, sticky=tk.W)
 
         # Buttons
         row += 1; col = 0
@@ -350,15 +380,18 @@ class NeutronPlotter(Plotter):
         params['from'] = src_ac.get().strip()
         params['to'] = dest_ac.get().strip()
         params['efficiency'] = int(self.efficiency_slider.get())
-        params['supercharge_multiplier'] = self.multiplier.get()
-        range_entry = self.frame.nametowidget("range_entry")
-        params['range'] = range_entry.var.get()
+        # params['supercharge_multiplier'] = self.multiplier.get()
+        # range_entry = self.frame.nametowidget("range_entry")
+        # params['range'] = range_entry.var.get()
 
-        if not re.match(r"^\d+(\.\d+)?$", params['range']):
-            Debug.logger.info(f"Invalid range entry {params['range']}")
-            Context.ui.show_frame('Neutron')
-            range_entry.set_error_style()
-            return
+        # if not re.match(r"^\d+(\.\d+)?$", params['range']):
+        #     Debug.logger.info(f"Invalid range entry {params['range']}")
+        #     Context.ui.show_frame('Neutron')
+        #     range_entry.set_error_style()
+        #     return
+        ship:tuple|None = self._ship_range()
+        if not ship: return
+        params['range'], params['supercharge_multiplier'] = ship
 
         # No pre-validation per via system -- Spansh errors on a bad name regardless.
         params['via'] = [v for hop in self.hop_rows if (v := self._row_value(hop['ac'])) != '']
@@ -388,7 +421,7 @@ class IndyPlotter(Plotter):
 
         col2_fr:th.Frame = th.Frame(plot_fr)
 
-        self._create_range(col2_fr, 0, 0, str(params.get('laden', "32.0")), 13)
+        # self._create_range(col2_fr, 0, 0, str(params.get('laden', "32.0")), 13)
 
         self.boosts:dict = {k: tk.IntVar(value=params.get(k, d)) for k, d in (('neutron', 1), ('wd', 0))}
         for i, (k, lbl) in enumerate((('neutron', 'neutron_boost'), ('wd', 'wd_boost')), 1):
@@ -398,7 +431,8 @@ class IndyPlotter(Plotter):
         col2_fr.grid(row=row, column=4, sticky=tk.NW)
 
         row += 1
-        self._create_multiplier(plot_fr, row, 6 if params.get('caspian') else 4)
+        # self._create_multiplier(plot_fr, row, 6 if params.get('caspian') else 4)
+        self._create_ship(plot_fr).grid(row=row, column=0, columnspan=5, sticky=tk.W)
 
         row += 1
         self._create_buttons(plot_fr, row, col)
@@ -411,16 +445,21 @@ class IndyPlotter(Plotter):
         if not self.frame: return
 
         Context.ui.hide_error()
-        range_entry = self.frame.nametowidget("range_entry")
+        # range_entry = self.frame.nametowidget("range_entry")
+        # params:dict = {'start': self.frame.nametowidget("source_ac").get().strip(),
+        #                'dest': self.frame.nametowidget("dest_ac").get().strip(),
+        #                'laden': range_entry.var.get(), **{k: v.get() for k, v in self.boosts.items()},
+        #                'caspian': int(self.multiplier.get() == 6)}
+
+        # if not re.match(r"^\d+(\.\d+)?$", params['laden']):
+        #     Debug.logger.info(f"Invalid range entry {params['laden']}")
+        #     range_entry.set_error_style()
+        #     return
+        ship:tuple|None = self._ship_range()
+        if not ship: return
         params:dict = {'start': self.frame.nametowidget("source_ac").get().strip(),
                        'dest': self.frame.nametowidget("dest_ac").get().strip(),
-                       'laden': range_entry.var.get(), **{k: v.get() for k, v in self.boosts.items()},
-                       'caspian': int(self.multiplier.get() == 6)}
-
-        if not re.match(r"^\d+(\.\d+)?$", params['laden']):
-            Debug.logger.info(f"Invalid range entry {params['laden']}")
-            range_entry.set_error_style()
-            return
+                       'laden': ship[0], **{k: v.get() for k, v in self.boosts.items()}, 'caspian': int(ship[1] == 6)}
 
         Context.router.plot_route('Indy', params)
         Context.ui._show_busy_gui(True)
@@ -443,28 +482,15 @@ class EdgisPlotter(Plotter):
             if ac: ac.func = Context.ui.query_edgis
         route_fr.grid(row=1, column=0, columnspan=4, sticky=tk.W)
 
-        col2_fr:th.Frame = th.Frame(plot_fr)
-        rng:str = f"{ship.get_range(Context.router.cargo):.2f}" if ship else str(params.get('range', "32.0"))
-        self._create_range(col2_fr, 0, 0, rng, 13)
-        col2_fr.grid(row=1, column=4, sticky=tk.NW)
+        # col2_fr:th.Frame = th.Frame(plot_fr)
+        # rng:str = f"{ship.get_range(Context.router.cargo):.2f}" if ship else str(params.get('range', "32.0"))
+        # self._create_range(col2_fr, 0, 0, rng, 13)
+        # col2_fr.grid(row=1, column=4, sticky=tk.NW)
 
-        self._create_multiplier(plot_fr, 2, ship.supercharge_multiplier if ship else params.get('supercharge', 4))
+        # self._create_multiplier(plot_fr, 2, ship.supercharge_multiplier if ship else params.get('supercharge', 4))
 
         # The fuel check is optional: without it EDGIS plots the same route, only without fuel, and gets no loadout
-        ship_fr:th.Frame = th.Frame(plot_fr)
-        names:list = Context.router.shipnames()
-        init:str = Context.router.menu_ship.name if Context.router.menu_ship else ship.name if ship else names[0] if names else ''
-        self.shipvar:tk.StringVar = tk.StringVar(ship_fr, value=init)
-        self.shipvar.trace_add("write", Context.ui.ship_selected)
-        self.shipdd:th.ComboBox = th.ComboBox(ship_fr, self.shipvar, values=names, width=WIDTH2)
-        th.Tooltip(self.shipdd, tts["edgis_ship"])
-        self.shipdd.grid(row=0, column=0, padx=5, pady=5)
-
-        cargo_entry:th.Spinbox = th.Spinbox(ship_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2, width=WIDTH3-2,
-                                            justify=tk.CENTER, name="cargo_entry")
-        Context.ui.set_entry(cargo_entry, str(Context.router.cargo))
-        th.Tooltip(cargo_entry, tts["cargo"])
-        cargo_entry.grid(row=0, column=1, padx=5, pady=5)
+        ship_fr:th.Frame = self._create_ship(plot_fr, 'edgis_ship')
 
         self.fuel_check:tk.IntVar = tk.IntVar(value=1 if params.get('fuel', True) else 0)
         fuel_cb:th.Checkbutton = th.Checkbutton(ship_fr, text=lbls['edgis_fuel'], variable=self.fuel_check)
@@ -482,19 +508,20 @@ class EdgisPlotter(Plotter):
         if not self.frame or not self.src_ac or not self.dest_ac: return
 
         Context.ui.hide_error()
-        range_entry = self.frame.nametowidget("range_entry")
+        ship:tuple|None = self._ship_range()
+        if not ship: return
         cargo:str = self.frame.nametowidget("cargo_entry").get().strip()
         params:dict = {'from': self._row_value(self.src_ac), 'to': self._row_value(self.dest_ac),
-                       'range': range_entry.var.get().strip(), 'supercharge': self.multiplier.get(),
+                       'range': ship[0], 'supercharge': ship[1],
                        'cargo': int(cargo) if re.match(r"^\d+$", cargo) else 0,
                        'ship': Context.router.shipid(self.shipvar.get()), 'fuel': bool(self.fuel_check.get())}
 
         for ac, v in ((self.src_ac, params['from']), (self.dest_ac, params['to'])):
             if not v: ac.set_error_style()
-        if not re.match(r"^\d+(\.\d+)?$", params['range']):
-            Debug.logger.info(f"Invalid range entry {params['range']}")
-            range_entry.set_error_style()
-            return
+        # if not re.match(r"^\d+(\.\d+)?$", params['range']):
+        #     Debug.logger.info(f"Invalid range entry {params['range']}")
+        #     range_entry.set_error_style()
+        #     return
         if not params['from'] or not params['to']: return
 
         Context.router.plot_route('EDGIS', params)
@@ -901,18 +928,19 @@ class RichesPlotter(Plotter):
         row += 1; col = 0
         self._create_dest(plot_fr, row, col)
 
-        # Row 3: range and radius
+        # Row 3: ship
         row += 1; col = 0
-        range:th.Spinbox = self._create_range(plot_fr, row, col, str(params.get('range', "32.0")), 11)
-        range.grid(pady=5)
+        # range:th.Spinbox = self._create_range(plot_fr, row, col, str(params.get('range', "32.0")), 11)
+        # range.grid(pady=5)
+        self._create_ship(plot_fr).grid(row=row, column=col, columnspan=3, sticky=tk.W)
 
-        col += 1
+        row += 1; col = 2
         max_distance_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_distance'], from_=0, to=500_000, increment=100, width=WIDTH3, justify=tk.CENTER, name="max_distance_entry")
         Context.ui.set_entry(max_distance_entry, str(params.get('max_system_distance', 5_000)))
         th.Tooltip(max_distance_entry, tts["max_distance"])
         max_distance_entry.grid(row=row, column=col, padx=5, pady=5)
 
-        row += 1; col = 0
+        col = 0
         radius_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['radius'], width=WIDTH3, from_=1, to=99, justify=tk.CENTER,
                                              name="radius_entry")
         Context.ui.set_entry(radius_entry, str(params.get('radius', 25)))
@@ -954,13 +982,16 @@ class RichesPlotter(Plotter):
         to:str = self._row_value(dest_ac)
         if to != '':
             params['to'] = to
-        range_entry = self.frame.nametowidget("range_entry")
-        params['range'] = range_entry.var.get()
-        if not re.match(r"^\d+(\.\d+)?$", params['range']):
-            Debug.logger.info(f"Invalid range entry {params['range']}")
-            Context.ui.show_frame(self.route_type)
-            range_entry.set_error_style()
-            return
+        # range_entry = self.frame.nametowidget("range_entry")
+        # params['range'] = range_entry.var.get()
+        # if not re.match(r"^\d+(\.\d+)?$", params['range']):
+        #     Debug.logger.info(f"Invalid range entry {params['range']}")
+        #     Context.ui.show_frame(self.route_type)
+        #     range_entry.set_error_style()
+        #     return
+        ship:tuple|None = self._ship_range()
+        if not ship: return
+        params['range'] = ship[0]
 
         radius_entry = self.frame.nametowidget("radius_entry")
         params['radius'] = radius_entry.get().strip()
@@ -1162,13 +1193,16 @@ class TouristPlotter(Plotter):
             # Range and loop -- Tourist only ever has this one option, so a checkbox beats a
             # single-item options listbox.
             col2_fr:th.Frame = th.Frame(plot_fr)
-            self._create_range(col2_fr, 0, 0, str(params.get('range', "32.0")), 13)
+            # self._create_range(col2_fr, 0, 0, str(params.get('range', "32.0")), 13)
 
             # self.loop_var:tk.IntVar = tk.IntVar(value=1 if params.get('loop', False) else 0)
             # loop_cb:th.Checkbutton = th.Checkbutton(col2_fr, text=lbls['loop'], variable=self.loop_var)
             # th.Tooltip(loop_cb, tts['loop'])
             # loop_cb.grid(row=1, column=0, padx=5, pady=5)
             col2_fr.grid(row=row, column=3, sticky=tk.NW)
+
+            row += 1
+            self._create_ship(plot_fr).grid(row=row, column=0, columnspan=4, sticky=tk.W)
 
             # Buttons
             row += 1; col = 0
@@ -1201,13 +1235,16 @@ class TouristPlotter(Plotter):
         if to != '':
             params['final_destination'] = to
 
-        range_entry = self.frame.nametowidget("range_entry")
-        params['range'] = range_entry.var.get()
-        if not re.match(r"^\d+(\.\d+)?$", params['range']):
-            Debug.logger.info(f"Invalid range entry {params['range']}")
-            Context.ui.show_frame('Tourist')
-            range_entry.set_error_style()
-            return
+        # range_entry = self.frame.nametowidget("range_entry")
+        # params['range'] = range_entry.var.get()
+        # if not re.match(r"^\d+(\.\d+)?$", params['range']):
+        #     Debug.logger.info(f"Invalid range entry {params['range']}")
+        #     Context.ui.show_frame('Tourist')
+        #     range_entry.set_error_style()
+        #     return
+        ship:tuple|None = self._ship_range()
+        if not ship: return
+        params['range'] = ship[0]
 
         # No pre-validation per destination -- Spansh errors on a bad name regardless.
         params['destination_names'] = [v for hop in self.hop_rows if (v := self._row_value(hop['ac'])) != '']

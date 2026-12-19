@@ -39,6 +39,7 @@ class Prefs:
         self.pref_vars:dict = {}
         self.router_names:list = []
         self.chosen:tuple = () # The routers selected in the settings' listbox, until they're saved
+        self.router_vars:dict = {}
         self._load_prefs()
 
     @catch_exceptions
@@ -103,23 +104,29 @@ class Prefs:
                     cb.bind('<<ComboboxSelected>>', lambda e, c=cb, v=var: v.set(c.current()))
                     cb.grid(row=row, column=col, padx=5, pady=5, sticky=tk.W)
                 case 'routers':
-                    height:int = 5
+                    # height:int = 5
                     nb.Label(prefsfr, text=k.desc).grid(row=row, column=col, padx=10, pady=5, sticky=tk.NW)
                     col += 1
-                    lbfr:nb.Frame = nb.Frame(prefsfr, height=height)
-                    lbfr.grid(row=row, column=col, padx=10, pady=5, sticky=tk.NW)
-                    lbfr.rowconfigure(0, weight=1); lbfr.columnconfigure(0, weight=1)
-                    self.router_names = list(Context.router.route_types)
-                    scrollbar:tk.Scrollbar = tk.Scrollbar(lbfr, orient=tk.VERTICAL)
-                    lb:tk.Listbox = tk.Listbox(lbfr, selectmode=tk.MULTIPLE, exportselection=False, height=height, width=0, yscrollcommand=scrollbar.set)
-                    scrollbar.config(command=lb.yview)
-                    for i, n in enumerate(self.router_names):
-                        lb.insert(tk.END, Context.router.route_types[n])
-                        if n not in getattr(self, k.name): lb.selection_set(i)
-                    lb.bind('<<ListboxSelect>>', lambda e, w=lb: setattr(self, 'chosen', w.curselection()))
-                    lb.grid(row=0, column=0, sticky=tk.W)
-                    scrollbar.grid(row=0, column=1, sticky=tk.NS)
-                    self.chosen = ()
+                    # lbfr:nb.Frame = nb.Frame(prefsfr, height=height)
+                    # lbfr.grid(row=row, column=col, padx=10, pady=5, sticky=tk.NW)
+                    # lbfr.rowconfigure(0, weight=1); lbfr.columnconfigure(0, weight=1)
+                    # self.router_names = list(Context.router.route_types)
+                    # scrollbar:tk.Scrollbar = tk.Scrollbar(lbfr, orient=tk.VERTICAL)
+                    # lb:tk.Listbox = tk.Listbox(lbfr, selectmode=tk.MULTIPLE, exportselection=False, height=height, width=0, yscrollcommand=scrollbar.set)
+                    # scrollbar.config(command=lb.yview)
+                    # for i, n in enumerate(self.router_names):
+                    #     lb.insert(tk.END, Context.router.route_types[n])
+                    #     if n not in getattr(self, k.name): lb.selection_set(i)
+                    # lb.bind('<<ListboxSelect>>', lambda e, w=lb: setattr(self, 'chosen', w.curselection()))
+                    # lb.grid(row=0, column=0, sticky=tk.W)
+                    # scrollbar.grid(row=0, column=1, sticky=tk.NS)
+                    # self.chosen = ()
+                    self.router_vars = {n: tk.BooleanVar(value=n not in getattr(self, k.name)) for n in Context.router.route_types}
+                    cbfr:nb.Frame = nb.Frame(prefsfr)
+                    cbfr.grid(row=row, column=col, padx=5, pady=5, sticky=tk.NW)
+                    for i, (n, v) in enumerate(self.router_vars.items()):
+                        cb = nb.Checkbutton(cbfr, text=Context.router.route_types[n], variable=v)
+                        cb.grid(row=i // 3, column=i % 3, padx=5, sticky=tk.W)
 
             row += 1; col = 0
 
@@ -136,7 +143,9 @@ class Prefs:
             var:tk.Variable|None = self.pref_vars.get(k.name)
             val = var.get() if var else getattr(self, k.name)
             # Nothing selected would leave the Route menu empty, so that keeps the last choice
-            if k.pref_type == 'routers' and self.chosen: val = [n for i, n in enumerate(self.router_names) if i not in self.chosen]
+            # if k.pref_type == 'routers' and self.chosen: val = [n for i, n in enumerate(self.router_names) if i not in self.chosen]
+            if k.pref_type == 'routers' and any(v.get() for v in self.router_vars.values()):
+                val = [n for n, v in self.router_vars.items() if not v.get()]
             config.set(f"{Context.plugin_name}_{k.name}", val)
             setattr(self, k.name, config.get(f"{Context.plugin_name}_{k.name}"))
         config.set(f"{Context.plugin_name}_local_router", 'Local' not in self.hidden_routers)

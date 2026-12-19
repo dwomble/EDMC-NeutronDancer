@@ -1102,6 +1102,7 @@ class TestClipboard:
         assert harness.clipboard.get() == 'Achenar' # not the body, Achenar 1
 
         route.offset = 1
+        harness.plugin.router.system = 'Achenar'
         harness.plugin.hotkeys.copy()
         assert harness.clipboard.get() == 'Alioth' # past Achenar 2, in the system we're in
 
@@ -2156,6 +2157,42 @@ class TestPlotMethods:
         harness.plugin.ui.error_lbl['text'] = ''
         release.set()
         _wait_plot(harness)
+        assert harness.plugin.route.destination() == 'New'
+        assert harness.plugin.ui.error_lbl['text'] == ''
+
+    def test_replaced_edgis_plot_shows_no_error(self, harness:TestHarness, monkeypatch) -> None:
+        """ An EDGIS plot cancelled and replaced shows no error when it fails while the new one still waits on EDGIS. """
+        router = harness.plugin.router
+        session = harness.plugin.session
+        entered = {'Old': threading.Event(), 'New': threading.Event()}
+        release = {'Old': threading.Event(), 'New': threading.Event()}
+        answers = {'Old': mock_requests.MockResponse(status_code=404, json_data={'detail': 'System not found: Old'}),
+                   'New': mock_requests.MockResponse(status_code=200, json_data={'source': 'Sol', 'straight_line_ly': 50.0, 'jumps': [
+                       {'system': 'New', 'x': 1.0, 'y': 0.0, 'z': 0.0, 'type': 'regular', 'distance_jumped': 50.0, 'distance_left': 0.0}]})}
+        def slow_post(url:str, **kwargs):
+            to:str = (kwargs.get('json') or {}).get('to', '')
+            entered[to].set()
+            release[to].wait(THREAD_TIMEOUT)
+            return answers[to]
+        monkeypatch.setattr(session, 'post', slow_post)
+
+        def plot(to:str) -> set:
+            before:set = set(threading.enumerate())
+            router.plot_route('EDGIS', {'from': 'Sol', 'to': to, 'range': '50', 'supercharge': 4, 'cargo': 0, 'ship': ''})
+            assert entered[to].wait(THREAD_TIMEOUT)
+            return set(threading.enumerate()) - before
+
+        old:set = plot('Old')
+        harness.plugin.ui.show_frame('EDGIS') # the busy frame's Cancel
+        new:set = plot('New')
+
+        harness.plugin.ui.error_lbl['text'] = ''
+        release['Old'].set()
+        for t in old: harness.wait_for_thread(t, THREAD_TIMEOUT)
+        assert harness.plugin.ui.error_lbl['text'] == ''
+
+        release['New'].set()
+        for t in new: harness.wait_for_thread(t, THREAD_TIMEOUT)
         assert harness.plugin.route.destination() == 'New'
         assert harness.plugin.ui.error_lbl['text'] == ''
 

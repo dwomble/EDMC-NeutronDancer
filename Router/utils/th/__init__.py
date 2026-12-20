@@ -10,7 +10,7 @@ from config import config # type: ignore
 
 from ..tkrichtext import RichLabel as _RichLabel, RichText as _RichText, RichScrolledText as _RichScrolledText
 from .autocompleter import Autocompleter
-from .placeholder import Placeholder, PlaceholderMixin
+from .placeholder import Placeholder, PlaceholderMixin, restyle
 from .tooltip import Tooltip
 from .progressbar import Progressbar
 

@@ -14,6 +14,7 @@ from Router.utils.debug import Debug, catch_exceptions
 from Router.utils.updater import Notices, Updater, read_version_file
 
 from Router.context import Context
+from Router.utils import th
 from Router.route_manager import Router
 from Router.csv import CSV
 from Router.ui import UI
@@ -204,3 +205,4 @@ def plugin_prefs(parent:tk.Frame, cmdr: str, is_beta: bool) -> nb.Frame:
 @catch_exceptions
 def prefs_changed(cmdr: str, is_beta: bool) -> None:
     Context.prefs.save_prefs()
+    if Context.ui.frame: th.restyle(Context.ui.frame)

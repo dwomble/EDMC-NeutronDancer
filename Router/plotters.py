@@ -1291,7 +1291,8 @@ class FleetCarrierPlotter(Plotter):
         col = 4
         capacity_used_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['capacity_used'], from_=0, to=100000, increment=10, width=WIDTH3, justify=tk.CENTER, name="capacity_used_entry")
         Debug.logger.debug(f"Setting capacity_used_entry to {params.get('capacity_used')}")
-        Context.ui.set_entry(capacity_used_entry, str(params.get('capacity_used')))
+        if params.get('capacity_used'):
+            Context.ui.set_entry(capacity_used_entry, str(params.get('capacity_used')))
         th.Tooltip(capacity_used_entry, tts["capacity_used"])
         capacity_used_entry.grid(row=row, column=col, padx=5, pady=5, sticky=tk.NW)
 

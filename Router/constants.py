@@ -396,6 +396,7 @@ errs:dict = {
     "plot_timeout": "The server is taking too long, please try again later.",
     "no_file": "No file selected",
     "no_route": "No current route",
+    "no_scoop": "This ship has no fuel scoop, it can't neutron boost.",
     "empty_file": "File is empty or doesn't have a header row",
     "invalid_file": "File is corrupt or of unsupported format",
     "no_filename": "No filename given",

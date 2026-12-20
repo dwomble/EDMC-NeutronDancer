@@ -32,6 +32,7 @@ class PlotterSpec:
     url:str
     src_key:str = 'from'
     dest_key:str = 'to'
+    neutron:bool = False
     options:list = field(default_factory=list)
     body_types:list|None = None  # riches-family body_types filter, e.g. ["Ammonia world"]
     min_value:int|None = None    # min_value threshold: fixed always-sent value, or the slider's
@@ -52,6 +53,7 @@ class Plotter(ABC):
         self.dest_ac:th.Autocompleter|None = None
         self.route_type = route_type
         self.options:list = PLOTTER_SPECS[route_type].options
+        self.neutron:bool = PLOTTER_SPECS[route_type].neutron
         self.last_plotter:str = ''
 
         # Declared for subclasses that use the shared hop-list widget; each sets these in its
@@ -76,7 +78,6 @@ class Plotter(ABC):
         return self.frame
 
     # Shared UI creation methods
-
     def _create_system_entry(self, parent:th.Frame, row:int, col:int, label:str, tooltip:str, *,
                               name:str = '', menu:dict|None = None, initial:str = '',
                               add_cmd=None, remove_cmd=None, pady:int = 5) -> th.Autocompleter:
@@ -196,12 +197,16 @@ class Plotter(ABC):
         cargo_entry.grid(row=0, column=1, padx=5, pady=5)
         return ship_fr
 
-    def _ship_range(self) -> tuple|None:
+    def _ship_range(self, neutron:bool = False) -> tuple|None:
         """ The chosen ship's range with its cargo, and its supercharge multiplier; None if there's no ship """
         ship:Ship|None = Context.router.load_ship(self.shipvar.get()) if self.shipvar.get() else None
         if not ship or not self.frame:
             Context.ui.show_error(errs["no_ships"])
             return None
+
+        if neutron and not ship.has_scoop:
+            Context.ui.show_error(errs['no_scoop'])
+            return
 
         cargo:str = self.frame.nametowidget("cargo_entry").get().strip()
         return f"{ship.get_range(int(cargo) if cargo.isdigit() else 0):.2f}", ship.supercharge_multiplier
@@ -275,7 +280,6 @@ class Plotter(ABC):
         th.Tooltip(self.routedd, tts["route_type"])
         self.routedd.grid(row=0, column=1, padx=5, pady=5)
 
-        #r3:th.Button = th.Button(sfr, image=Context.ui.help_img, cursor="hand2", command=lambda: Context.ui._show_help())
         r3:th.Button = th.Button(sfr, image=Context.ui.help_img, command=Context.ui._show_help)
         th.Tooltip(r3, tts['help'])
         r3.grid(row=0, column=2, padx=5, pady=5)
@@ -392,7 +396,7 @@ class NeutronPlotter(Plotter):
         #     Context.ui.show_frame('Neutron')
         #     range_entry.set_error_style()
         #     return
-        ship:tuple|None = self._ship_range()
+        ship:tuple|None = self._ship_range(True)
         if not ship: return
         params['range'], params['supercharge_multiplier'] = ship
 
@@ -458,8 +462,9 @@ class IndyPlotter(Plotter):
         #     Debug.logger.info(f"Invalid range entry {params['laden']}")
         #     range_entry.set_error_style()
         #     return
-        ship:tuple|None = self._ship_range()
+        ship:tuple|None = self._ship_range(True)
         if not ship: return
+
         params:dict = {'start': self.frame.nametowidget("source_ac").get().strip(),
                        'dest': self.frame.nametowidget("dest_ac").get().strip(),
                        'laden': ship[0], **{k: v.get() for k, v in self.boosts.items()}, 'caspian': int(ship[1] == 6)}
@@ -493,7 +498,7 @@ class EdgisPlotter(Plotter):
         # self._create_multiplier(plot_fr, 2, ship.supercharge_multiplier if ship else params.get('supercharge', 4))
 
         # The fuel check is optional: without it EDGIS plots the same route, only without fuel, and gets no loadout
-        ship_fr:th.Frame = self._create_ship(plot_fr, 'edgis_ship')
+        ship_fr:th.Frame = self._create_ship(plot_fr)
 
         self.fuel_check:tk.IntVar = tk.IntVar(value=1 if params.get('fuel', True) else 0)
         fuel_cb:th.Checkbutton = th.Checkbutton(ship_fr, text=lbls['edgis_fuel'], variable=self.fuel_check)
@@ -511,7 +516,7 @@ class EdgisPlotter(Plotter):
         if not self.frame or not self.src_ac or not self.dest_ac: return
 
         Context.ui.hide_error()
-        ship:tuple|None = self._ship_range()
+        ship:tuple|None = self._ship_range(True)
         if not ship: return
         cargo:str = self.frame.nametowidget("cargo_entry").get().strip()
         params:dict = {'from': self._row_value(self.src_ac), 'to': self._row_value(self.dest_ac),
@@ -600,6 +605,11 @@ class LocalPlotter(Plotter):
             Context.ui.show_error(errs['ship_not_found'])
             return
 
+        if not ship.has_scoop:
+            Context.ui.show_frame('Local')
+            Context.ui.show_error(errs['no_scoop'])
+            return
+
         cargo:str = self.frame.nametowidget("cargo_entry").get().strip()
         reserve:str = self.fuel_res.get().strip()
         params:dict = {'from': self._row_value(self.src_ac), 'to': self._row_value(self.dest_ac), 'ship': ship_id,
@@ -674,7 +684,10 @@ class EngineerPlotter(Plotter):
 
     def update_summary(self) -> None:
         """Show how many modules the chosen ship's plan still has to engineer, and whether you have the materials."""
-        ship:Ship|None = Context.router.load_ship(Context.router.shipid(self.shipvar.get()))
+        shipname:str = ''
+        if hasattr(self, 'shipvar') and self.shipvar.get():
+            shipname = self.shipvar.get()
+        ship:Ship|None = Context.router.load_ship(Context.router.shipid(shipname))
         cat:Catalogue|None = Catalogue.load()
         if not ship or not cat:
             self.summary['text'] = ''
@@ -776,24 +789,7 @@ class GalaxyPlotter(Plotter):
         if Context.router.shiplist == {}:
             Context.ui.show_error(errs["no_ships"])
 
-        names:list = Context.router.shipnames()
-        init:str = params.get('ship_build', {}).get('ShipName', '')
-        if init == "" and names != []:
-            init = names[0]
-        if Context.router.menu_ship:
-            init = Context.router.menu_ship.name
-
-        self.shipvar:tk.StringVar = tk.StringVar(plot_fr, value=init)
-        self.shipvar.trace_add("write", Context.ui.ship_selected)
-        self.shipdd:th.ComboBox = th.ComboBox(plot_fr, self.shipvar, values=names, width=WIDTH2)
-        th.Tooltip(self.shipdd, tts["select_ship"])
-        self.shipdd.grid(row=row, column=col, padx=5, pady=5)
-
-        col += 1
-        cargo_entry:th.Spinbox = th.Spinbox(plot_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2, width=WIDTH3, justify=tk.CENTER, name="cargo_entry")
-        Context.ui.set_entry(cargo_entry, str(Context.router.cargo))
-        cargo_entry.grid(row=row, column=col, padx=5, pady=5)
-        th.Tooltip(cargo_entry, tts["cargo"])
+        self._create_ship(plot_fr).grid(row=row, column=col, columnspan=5, sticky=tk.W)
 
         # Row 4: algorithm and fuel reserve
         row += 1; col = 0
@@ -846,6 +842,11 @@ class GalaxyPlotter(Plotter):
         if not ship:
             Context.ui.show_frame('Galaxy')
             Context.ui.show_error(errs['ship_not_found'])
+            return
+
+        if not ship.has_scoop:
+            Context.ui.show_frame('Galaxy')
+            Context.ui.show_error(errs['no_scoop'])
             return
 
         options = gal_fr.nametowidget("options")
@@ -1493,21 +1494,21 @@ class BoxelPlotter(Plotter):
 
 PLOTTER_SPECS:dict = {
     'Local': PlotterSpec(
-        label='Safety Dancer', plotter_class=LocalPlotter, url=LOCAL_ROUTE
+        label='Safety Dancer', plotter_class=LocalPlotter, url=LOCAL_ROUTE, neutron=True
     ),
     'Galaxy': PlotterSpec(
         label='Galaxy Plotter', plotter_class=GalaxyPlotter, url=SPANSH_GALAXY_ROUTE,
-        src_key='source', dest_key='destination',
+        neutron = True, src_key='source', dest_key='destination',
         options=['is_supercharged', 'use_supercharge', 'use_injections', 'exclude_secondary', 'refuel_every_scoopable']
     ),
     'Neutron': PlotterSpec(
-        label='Neutron Plotter', plotter_class=NeutronPlotter, url=SPANSH_ROUTE
+        label='Neutron Plotter', plotter_class=NeutronPlotter, url=SPANSH_ROUTE, neutron=True
     ),
     'Indy': PlotterSpec(
-        label='Indestinate\'s Plotter', plotter_class=IndyPlotter, url=INDY_ROUTE, src_key='start', dest_key='dest'
+        label='Indestinate\'s Plotter', plotter_class=IndyPlotter, url=INDY_ROUTE, neutron=True, src_key='start', dest_key='dest'
     ),
     'EDGIS': PlotterSpec(
-        label='EDGIS Neutron Plotter', plotter_class=EdgisPlotter, url=EDGIS_ROUTE
+        label='EDGIS Neutron Plotter', plotter_class=EdgisPlotter, url=EDGIS_ROUTE, neutron=True, src_key='start', dest_key='dest'
     ),
     'RtoR': PlotterSpec(
         label='Road to Riches', plotter_class=RichesPlotter, url=SPANSH_RICHES_ROUTE,

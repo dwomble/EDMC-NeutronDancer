@@ -238,6 +238,9 @@ class UI():
                     Thread(target=Context.router.load_local, daemon=True, name="Neutron Dancer local index loader").start()
                 self._place_cancel(which)
                 self.plotters[which].refresh_menus()
+                self.hide_error()
+                if self.plotters[which].neutron:
+                    self.show_error(errs['no_scoop'])
 
         if self.sub_fr: self.sub_fr.grid(row=2, column=0, sticky=tk.NSEW)
         if self.view.hidden != (self.sub_fr is None): self.view.toggle(self.sub_fr is None)
@@ -523,6 +526,11 @@ class UI():
         for p in self.plotters.values():
             if hasattr(p, 'shipvar') and p.shipvar.get() != ship_name: p.shipvar.set(ship_name)
         self.menu_callback('ship', ship_name)
+
+        current:str|None = next((key for key, val in self.plot_frames.items() if val == self.sub_fr), None)
+        self.hide_error()
+        if current in self.plotters and self.plotters[current].neutron:
+            self.show_error(errs['no_scoop'])
 
 
     def follow_system(self, old:str|None, new:str|None) -> None:

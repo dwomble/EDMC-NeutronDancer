@@ -23,6 +23,7 @@ class Ship:
         self.range:float = 32.0
         self.supercharge_multiplier:int = 4
         self.injection_multiplier:int = 2
+        self.has_scoop:bool = False
 
         # Last known fuel across all main tanks, saved with the ship since only the current ship's is live
         self.fuel:float|None = entry.get('FuelLevel')
@@ -95,6 +96,7 @@ class Ship:
             gfb:dict = [f for f in Context.modules if f['symbol'].lower() == gfbs[0].lower()][0]
             self.range_boost = gfb.get('jumpboost', 0.0) # range boost from guardian FSD booster
 
+        self.has_scoop = [m['Item'] for m in entry.get('Modules', []) if m['Item'].startswith('int_fuelscoop')] != []
         self.cargo_capacity:int = get_by_path(entry, ['CargoCapacity'], 0)  # cargo capacity
 
         # Base range calculation

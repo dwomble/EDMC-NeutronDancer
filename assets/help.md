@@ -37,7 +37,7 @@ An entirely local route plotter. Routes are generally better than the Neutron Pl
 
 ![Neutron Dancer](https://github.com/user-attachments/assets/fa25daa2-755e-495a-b8ea-80cd33d17dae)
 
-**Note**: This router uses a local copy of data files so it must be selected in the preferences' list of routers. Once enabled it will be available as soon as the files have finished downloading.
+**Note**: This router uses a local copy of data files so it must be selected in the preferences list of routers. Once enabled it will be available as soon as the files have finished downloading.
 
 ## Galaxy Plotter
 

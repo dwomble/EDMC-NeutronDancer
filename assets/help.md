@@ -257,6 +257,7 @@ The *Default* frame can optionally display a progress bar and a customizable for
 - `{dt}` Distance total
 - `{dh}` Distance traveled per hour
 - `{jh}` Jumps performed per hour
+- `{et}` Estimated time of arrival based on your current progress
 - `{rj}` Jumps to next refuel star
 - `{rd}` Distance to next refuel
 - `{rs}` A ready-made "Refuel in N jumps" message (blank if no refuel stop is coming up)

@@ -6,6 +6,7 @@
 
 * The [EDGIS Neutron Plotter](https://edgis.elitedangereuse.fr/?tool=route), with an optional fuel check that adds the scoop stops a route needs and refuses a route that would strand the ship (thanks [aymeric45](https://github.com/aymeric45))
 * Plugin setting to personalize your list of routers (there are 15 in total).
+* The progress display shows the estimated time of arrival as `{et}` for custom layouts
 
 ### Changes
 
@@ -24,6 +25,7 @@
   * Overlay alerts follow the system you're in, and the refuel alert clears as soon as the tanks are full
   * Routes are exported as UTF-8, as they're imported
   * A plot that's cancelled or replaced by a newer one no longer shows its route or error
+* Jump metrics (jumps per hour, distance per hour etc.) now ignore slow outlier jumps
 
 ### Bug Fixes
 
@@ -34,6 +36,7 @@
   * Fixed a misleading "no response" error when a route server returns an error page instead of its usual reply
   * Fixed a save that fails part way leaving a cut-short route or ship file
   * Preload busy animation images to prevent delay on first plot
+* Notices colors now honor the theme colors
 
 ## v4.0.0 2026-12-04
 

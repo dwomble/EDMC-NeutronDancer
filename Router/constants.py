@@ -163,7 +163,7 @@ MATERIALS:dict = {'Aberrant Shield Pattern Analysis': 'shieldpatternanalysis',
                   'Unusual Encrypted Files': 'encryptedfiles'}
 
 # Overlay progress display default
-PROGRESS_DEFAULT = "{st} refuel in {rj} jumps\n{jc} / {jt} jumps, {dc} / {dt} ly, {dr} ly remaining\n{jh} jumps/hr, {dh} ly/hr"
+PROGRESS_DEFAULT = "{st} refuel in {rj} jumps\n{jc} / {jt} jumps, {dc} / {dt} ly, {dr} ly remaining\n{jh} jumps/hr, {dh} ly/hr, ETA {et}"
 # Bits of the copy_on option: when the next system to jump to goes in the clipboard
 COPY_JUMP:int = 1
 COPY_GALMAP:int = 2

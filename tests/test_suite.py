@@ -428,6 +428,31 @@ class TestRouteMethods:
         assert route.jumps[0][1] == dest
         assert abs(route.jumps[0][2] - dist) < 0.01  # Allow for rounding
 
+    def test_eta_times_refuels_separately(self, harness:TestHarness) -> None:
+        """ Refuelling jumps use their own average, or two minutes more than other jumps until one is timed. """
+        hdrs:list = ['System Name', 'Refuel']
+        route = Route(hdrs, [['A', 'No'], ['B', 'Yes'], ['C', 'No'], ['D', 'Yes'], ['E', 'No']], 1)
+        route.jumps = [[0, 'A', 50], [60, 'B', 50]]
+        assert route.eta() == 60 + 2 * 180
+
+        route.offset = 3
+        route.jumps += [[360, 'C', 50], [420, 'D', 50]]
+        assert route.eta() == 300
+
+        harness.config.set(f"{harness.plugin.plugin_name}_progress_display", "{et}")
+        assert route._neutron_details() == '5m'
+        route.jumps = [[0, 'A', 50], [600, 'B', 50]]
+        assert route._neutron_details() == '12m'
+
+    def test_rates_skip_long_breaks(self, harness:TestHarness) -> None:
+        """ A gap over ten minutes is a break, left out of the ETA and the hourly rates. """
+        route = Route(['System Name', 'Refuel'], [['A', 'No'], ['B', 'No'], ['C', 'No'], ['D', 'Yes'], ['E', 'No']], 3)
+        route.jumps = [[0, 'A', 50], [60, 'B', 50], [1300, 'C', 50], [1360, 'D', 40]]
+
+        assert route.eta() == 180
+        assert route.jumps_per_hour() == 60
+        assert route.dist_per_hour() == 2700
+
 
 class TestRouteNavigation:
     """ Moving along a route via real navigation events, not by calling update_route() directly. """

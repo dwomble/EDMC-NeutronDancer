@@ -113,6 +113,7 @@ def hfplus(val:int|float|str|bool|tuple, type:str|None = None) -> str:
             tuple can contain up to 4 elements: (value, type, default, units)
             'int' and 'float' force types, 'num' will decide based on the value
             'fixed' will return the value modified
+            'duration' shows seconds as 45m or 2h 15m
         Returns:
             str: The human-readable friendly/readable result
     """
@@ -159,6 +160,11 @@ def hfplus(val:int|float|str|bool|tuple, type:str|None = None) -> str:
                 if floor(mins) > 1: tmp.append(f" {int(mins)} minutes")
                 elif mins > 0: tmp.append(f" 1 minute")
             ret = ' '.join(tmp)
+
+        case 'duration': # Hours carry on past a day so the length stays readable at a glance
+            m:int = round(float(value) / 60)
+            if m == 0: return default
+            ret = f"{m // 60}h {m % 60}m" if m >= 60 else f"{m}m"
 
         case 'num' | 'float' | 'int': # Above 10k we shorten; below, locale-grouped digits
             if float(value) > 10000:

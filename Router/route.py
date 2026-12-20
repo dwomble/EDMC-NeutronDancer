@@ -186,6 +186,8 @@ class Route:
             'dh': hfplus(tuple([self.dist_per_hour(), 'float', '-'])),
             # Jumps per hour {jh}
             'jh': hfplus(tuple([self.jumps_per_hour(), 'float', '-'])),
+            # Time to the end of the route {et}
+            'et': hfplus(tuple([self.eta(), 'duration', '-'])),
 
             # Refuel jumps {rj}
             'rj': hfplus(tuple([self.jumps_to_refuel(), 'int', '-'])),
@@ -391,18 +393,39 @@ class Route:
         return self.dist_remaining(0)
 
 
+    def _timed_jumps(self) -> list:
+        """ return a list of (prev jump, jump, seconds elapsed) for each jump less than 10 minutes """
+        return [(p, j, j[0] - p[0]) for p, j in zip(self.jumps, self.jumps[1:]) if j[0] - p[0] <= 600]
+
+
     def jumps_per_hour(self) -> float:
         """ Jumps per hour on this route """
-        if self.jumps == []: return 0
-        td:float = (int(self.jumps[-1][0]) - int(self.jumps[0][0])) / 3600
-        return len(self.jumps) / td if td > 0 else 0
+        timed:list = self._timed_jumps()
+        secs:float = sum(t[2] for t in timed)
+        return len(timed) / secs * 3600 if secs > 0 else 0
+
+
+    def eta(self) -> float:
+        """ Seconds to the end of the route, from the average times of refuelling and other jumps so far """
+        ind:int|None = self.colind('Refuel')
+        stops:set = {r[self.sc] for r in self.route if r[ind] in TRUE} if ind is not None and self.sc is not None else set()
+        normal:list = []; refuel:list = []
+        for prev, _, secs in self._timed_jumps():
+            (refuel if prev[1] in stops else normal).append(secs)
+        if not normal: return 0
+
+        avg:float = sum(normal) / len(normal)
+        # Until a refuelling jump has been timed, allow two minutes for scooping
+        ravg:float = sum(refuel) / len(refuel) if refuel else avg + 120
+        left:int = sum(1 for r in self.route[max(self.offset, 0):-1] if r[ind] in TRUE) if ind is not None else 0
+        return max(self.jumps_remaining() - left, 0) * avg + left * ravg
 
 
     def dist_per_hour(self) -> float:
         """ Ly per hour on this route """
-        if self.jumps == []: return 0
-        td:float = (int(self.jumps[-1][0]) - int(self.jumps[0][0])) / 3600
-        return sum([j[2] for j in self.jumps]) / td if td > 0 else 0
+        timed:list = self._timed_jumps()
+        secs:float = sum(t[2] for t in timed)
+        return sum(t[1][2] for t in timed) / secs * 3600 if secs > 0 else 0
 
     def credits_per_hour(self, header:str) -> float:
         """ Credits per hour on this route """

@@ -11,12 +11,11 @@
 ### Changes
 
 * All plotters now just use ship to determine required parameters instead of a mix of manual entry and calculated values.
-* The two clipboard copy checkboxes are now one setting:
+* The two clipboard copy checkboxes are now one setting (the default is Both):
   * Never
   * After an FSD jump
   * On opening the galaxy map
   * Both
-* For anyone who never saved the plugin's settings, the default is Both.
 * Route following, clipboard and plotting improvements (thanks [aymeric45](https://github.com/aymeric45))
   * Plotters' source system is filled in with your current system, or the carrier's for the Fleet Carrier plotter
   * Copies to the clipboard are always the next system to jump to, so on body and trade routes it's the next system rather than the one you're in

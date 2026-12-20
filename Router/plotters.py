@@ -1149,8 +1149,7 @@ class TradePlotter(Plotter):
         max_price_age_entry = self.frame.nametowidget("max_price_age_entry")
         max_price_age_days:str = max_price_age_entry.get().strip()
         if re.match(r"^\d+(\.\d+)?$", max_price_age_days):
-            # Spansh wants "seconds since that time" rather than an age directly, and we only
-            # keep a day count in route_params (for re-populating the field), not a timestamp.
+            # Spansh takes the age in seconds; the day count is kept to refill the field
             params['max_price_age'] = int(float(max_price_age_days) * 86400)
             params['max_price_age_days'] = max_price_age_days
 

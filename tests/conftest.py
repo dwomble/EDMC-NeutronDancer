@@ -84,6 +84,11 @@ def harness(base_harness, request, pre_start, monkeypatch) -> Generator:
     Router.constants.ASSET_DIR = "../assets"
 
     from load import plugin_start3, plugin_app, journal_entry, dashboard_entry
+
+    # Decoding the spinner sheet takes seconds on some Tk builds, and every test that pumps the UI would pay for it
+    import Router.ui
+    ui_cls:type = next(c.cell_contents for c in getattr(Router.ui.UI, '__closure__') if isinstance(c.cell_contents, type))
+    monkeypatch.setattr(ui_cls, '_preload_spinner', lambda self: None)
     with patch('load.Updater.check_for_update', return_value=None), patch('load.Notices.check_for_notices', return_value=None):
         plugin_start3(str(test_harness.plugin_dir))
     plugin_app(test_harness.parent)

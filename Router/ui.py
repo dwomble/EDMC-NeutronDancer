@@ -1,6 +1,6 @@
 import os
 import tkinter as tk
-from tkinter import ttk, font
+from tkinter import font
 import tkinter.messagebox as confirmDialog
 from typing import TYPE_CHECKING
 from functools import partial
@@ -20,12 +20,14 @@ from .utils.misc import singleton, hfplus, str_truncate, copy_to_clipboard
 from .utils.popup import PopupNotice
 from .utils.tkrichtext import RichScrolledText
 
-from .constants import NAME, SPANSH_SYSTEMS, INDY_SEARCH, SPANSH_STATIONS_NAME, SPANSH_SEARCH_SYSTEMS, ASSET_DIR, FONT, BOLD, lbls, btns, tts, errs
+from .constants import NAME, SPANSH_SYSTEMS, INDY_SEARCH, EDGIS_AUTOCOMPLETE,SPANSH_STATIONS_NAME, SPANSH_SEARCH_SYSTEMS, ASSET_DIR, FONT, BOLD, lbls, btns, tts, errs
 from .ship import Ship
 from .route_window import RouteWindow
 from .route import Route
 from .context import Context
 from .plotters import PLOTTER_SPECS
+
+SPINNER_BATCH_SIZE:int = 4
 
 @singleton
 class UI():
@@ -73,7 +75,9 @@ class UI():
         self.router:tk.StringVar = tk.StringVar()
         self.router.set('Galaxy Plotter')  # Set default value
 
-        self.progbar:ttk.Progressbar # Overall progress bar
+        self.last_displayed:str = Context.router.last_plot
+
+        self.progbar:th.Progressbar # Overall progress bar
 
         view_fr:th.Frame = th.Frame(self.frame)
         view_fr.grid(row=2, column=0, sticky=tk.NSEW)
@@ -97,15 +101,16 @@ class UI():
 
         self.sub_fr:th.Frame|None = None
         self.view.button("hide", text=btns["cancel"], tooltip=tts["cancel"])
-        self._place_cancel(Context.router.last_plot)
+        self._place_cancel(self.last_displayed)
         if Context.route.route != []:
             self.show_frame('Route')
         elif not self.view.hidden:
-            self.show_frame(Context.router.last_plot)
+            self.show_frame(self.last_displayed)
 
         # Wait a while before deciding if we should show the update text
         parent.after(30000, self.show_plugin_update)
         parent.after(15000, self.show_notice)
+        self.frame.after_idle(self._preload_spinner)
 
 
     @catch_exceptions
@@ -119,7 +124,7 @@ class UI():
         if not ready: return
 
         text:str = lbls['update_available'].format(v=str(Context.updater.update_version))
-        self.update = th.Label(self.frame, text=text, anchor=tk.NW, justify=tk.LEFT, foreground='blue', font=FONT, cursor='hand2')
+        self.update = th.Label(self.frame, text=text, anchor=tk.NW, justify=tk.LEFT, font=FONT, cursor='hand2')
         if Context.updater.releasenotes != "":
             th.Tooltip(self.update, markdown=tts["releasenotes"].format(c=Context.updater.releasenotes))
         self.update.bind("<Button-1>", partial(self.cancel_plugin_update))
@@ -154,15 +159,20 @@ class UI():
         self.notice.destroy()
         self.frame.update_idletasks()
 
-    def _update_item(self, which:str, type:str, value:str = "") -> None:
-        """ Update items of the given type from which source to all other plot types """
+    def _starting_from(self, kind:str) -> list[str]:
+        """ The plotters whose routes start from the commander's system, or from the carrier's """
+        return [name for name, p in self.plotters.items() if p.starts_from == kind]
+
+    def _update_item(self, which:str, type:str, value:str = "", only:list[str]|None = None) -> None:
+        """ Update items of the given type from which source to all other plot types, or only to those named """
         if which != "all":
             try:
                 sobj = self.plot_frames[which].nametowidget(type)
             except KeyError: # This plotter doesn't have this widget (e.g. Trade has no dest_ac)
                 return
             value = sobj.get()
-        for dest in self.plot_frames.values():
+        for name, dest in self.plot_frames.items():
+            if only is not None and name not in only: continue
             try:
                 obj = dest.nametowidget(type)
                 if obj == None:
@@ -186,6 +196,9 @@ class UI():
     @catch_exceptions
     def show_frame(self, which:str, destroy:bool = False) -> None:
         """ Display the chosen frame, expanding or collapsing the view to match """
+        if which not in ('Route', 'Default') and which not in self.route_types():
+            which = 'Default'
+
         self.hide_error()
         self._show_busy_gui(False)
         Context.router.cancel_plot = True # tell router to stop plotting if it's currently doing so
@@ -197,8 +210,8 @@ class UI():
         # Figure out which frame is currently visible
         current:str|None = next((key for key, val in self.plot_frames.items() if val == self.sub_fr), None)
 
-        if current in self.plot_frames: # Update corresponding fields in other plot frames
-            self._update_item(current, "source_ac")
+        if current in self.plot_frames: # Update corresponding fields in other plot frames, sources of those starting alike
+            self._update_item(current, "source_ac", only=self._starting_from(self.plotters[current].starts_from))
             self._update_item(current, "dest_ac")
 
         match which:
@@ -212,6 +225,13 @@ class UI():
             case _:
                 self.sub_fr = self.plot_frames[which]
                 self.router.set(Context.router.route_types[which])
+                self.last_displayed = which
+
+                # Opening the plotters starts from the current system, or the carrier's for a carrier route; switching
+                # between them keeps what was typed
+                if current not in self.plot_frames:
+                    for kind, start in (('commander', Context.router.system), ('carrier', Context.router.carrier_location)):
+                        if start: self._update_item("all", "source_ac", start, only=self._starting_from(kind))
 
                 # Load the local indexes while the route is being entered, so the first plot doesn't wait for them
                 if which == 'Local' and Context.router.local is None:
@@ -232,7 +252,7 @@ class UI():
             self.show_frame('Default')
             return
 
-        if self.sub_fr is None: self.show_frame(Context.router.last_plot)
+        if self.sub_fr is None: self.show_frame(self.last_displayed)
 
 
     def _place_cancel(self, which:str) -> None:
@@ -255,6 +275,8 @@ class UI():
         self.frameCnt:int = 44
         self.frameSpd:int = 50
         self.frames:list = []
+        self.spinner_sheet:tk.PhotoImage|None = None
+        self.show_spinner:bool = False
 
         busy_fr:th.Frame = th.Frame(parent)
         busy_fr.grid_columnconfigure(0, weight=1)
@@ -263,7 +285,7 @@ class UI():
         self.route_lbl.grid(row=0, column=0, pady=5)
         self.busyimg:th.Label = th.Label(busy_fr, justify=tk.CENTER)
         self.busyimg.grid(row=1, column=0, pady=10)
-        cancel:th.Button = th.Button(busy_fr, text=btns["cancel"], command=lambda: self.show_frame(Context.router.last_plot))
+        cancel:th.Button = th.Button(busy_fr, text=btns["cancel"], command=lambda: self.show_frame(self.last_displayed))
         cancel.grid(row=2, column=0, pady=5)
         return busy_fr
 
@@ -403,8 +425,7 @@ class UI():
         self.bar_fr.grid_propagate(False)
         self.bar_fr.grid(row=0, column=0, pady=0, sticky=tk.EW)
 
-        self.progbar = ttk.Progressbar(self.bar_fr, orient=tk.HORIZONTAL, value=self._progress(), maximum=100, mode='determinate',
-                                       length=self.frwidth-3)
+        self.progbar = th.Progressbar(self.bar_fr, color='green3', value=self._progress(), maximum=100, length=self.frwidth-3, height=10)
         self.progtt:th.Tooltip = th.Tooltip(self.progbar, text=tts["progress"])
         self.progbar.rowconfigure(0, weight=1)
         self.progbar.grid(row=0, column=0, pady=0, ipady=0, sticky=tk.EW)
@@ -425,7 +446,7 @@ class UI():
 
         col += 1
         self.waypoint_btn:th.Button = th.Button(fr1, text=Context.route.next_stop_display(), width=32,
-                                              command=lambda: copy_to_clipboard(self.parent, Context.route.next_system()))
+                                              command=lambda: Context.router.copy_next())
         self.waypoint_btn_tt:th.Tooltip = th.Tooltip(self.waypoint_btn, tts["copy_to_clipboard"])
         self.waypoint_btn.grid(row=row, column=col, padx=5, pady=5, sticky=tk.EW)
 
@@ -487,6 +508,7 @@ class UI():
                 cargo:int = Context.router.cargo if ship.id == Context.router.ship_id else 0
                 self._update_item("all", "cargo_entry", str(cargo))
                 self._update_item("all", "range_entry", str(ship.get_range(cargo)))
+                self._update_item("all", "cargo_cap", str(ship.cargo_capacity))
 
                 for p in self.plotters.values():
                     if hasattr(p, 'multiplier'): p.multiplier.set(ship.supercharge_multiplier)
@@ -501,6 +523,20 @@ class UI():
         for p in self.plotters.values():
             if hasattr(p, 'shipvar') and p.shipvar.get() != ship_name: p.shipvar.set(ship_name)
         self.menu_callback('ship', ship_name)
+
+
+    def follow_system(self, old:str|None, new:str|None) -> None:
+        """ Move the source fields along with the commander, unless one holds a system they typed """
+        if not new: return
+        for name in self._starting_from('commander'):
+            fr = self.plot_frames[name]
+            try:
+                ac = fr.nametowidget("source_ac")
+            except KeyError: # This plotter has no source field (e.g. Trade starts from a station)
+                continue
+            text:str = ac.get().strip()
+            if text in ('', ac.placeholder) or text.casefold() == (old or '').casefold():
+                ac.set_text(new, False)
 
 
     def set_entry(self, which:th.Autocompleter|th.Placeholder|th.Spinbox|None, value:str) -> None:
@@ -568,7 +604,7 @@ class UI():
             self._update_item('all', 'source_ac', Context.router.dest)
             self._update_item('all', 'dest_ac', Context.router.src)
 
-        self.show_frame(Context.router.last_plot)
+        self.show_frame(self.last_displayed)
         Context.router.clear_route()
 
 
@@ -576,7 +612,7 @@ class UI():
     def import_route(self) -> None:
         if Context.router == None or Context.router.import_route() == False:
             Debug.logger.error(f"Failed to load route {self.error_lbl['text']}")
-            self.show_frame(Context.router.last_plot)
+            self.show_frame(self.last_displayed)
             self.show_error(self.error_lbl['text'])
             return
 
@@ -603,14 +639,22 @@ class UI():
         self.local_lbl.grid(row=11, column=0, columnspan=2, padx=5, sticky=tk.W)
 
 
+    def route_types(self) -> dict:
+        """ The route types the Route menus offer: those not hidden in the settings, and Local once its data is there """
+        hidden:list = getattr(Context.prefs, 'hidden_routers', None) or []
+        return {k: v for k, v in Context.router.route_types.items() if k not in hidden and (k != 'Local' or Context.localdata.ready())}
+
+
     def refresh_route_types(self) -> None:
-        """ Rebuild every route type menu, since Local only appears while it's enabled and its data is there """
-        types:list = [v for k, v in Context.router.route_types.items() if k != 'Local' or Context.localdata.ready()]
-        current:str = self.router.get()  # set_menu resets the shared selection to the first entry
+        """ Rebuild every route type menu, as the settings and Local's data change which types are offered """
+        types:dict = self.route_types()
+        current:str = self.router.get()
         for p in self.plotters.values():
-            if hasattr(p, 'routedd'): p.routedd.set_menu(types)
-        self.router.set(current)
-        if self.sub_fr is self.plot_frames.get('Local') and not Context.localdata.ready(): self.show_frame('Default')
+            if hasattr(p, 'routedd'): p.routedd.set_menu(list(types.values()))
+        self.router.set(current if current in types.values() else '')
+
+        shown:str|None = next((k for k, f in self.plot_frames.items() if f is self.sub_fr), None)
+        if shown is not None and shown not in types: self.show_frame('Default')
 
 
     def show_error(self, error:str|None = None) -> None:
@@ -627,24 +671,42 @@ class UI():
 
 
     @catch_exceptions
+    def _preload_spinner(self) -> None:
+        """ Build the spinner frames in small batches without delaying the first plot. """
+        if len(self.frames) >= self.frameCnt:
+            return
+
+        if self.spinner_sheet is None:
+            self.spinner_sheet = tk.PhotoImage(file=os.path.join(Context.plugin_dir, ASSET_DIR, "progress_sheet.png"))
+
+        sheet:tk.PhotoImage = self.spinner_sheet
+        w:int = sheet.width() // self.frameCnt
+        end:int = min(len(self.frames) + SPINNER_BATCH_SIZE, self.frameCnt)
+        for i in range(len(self.frames), end):
+            frame:tk.PhotoImage = tk.PhotoImage()
+            frame.tk.call(frame, 'copy', sheet, '-from', i * w, 0, (i + 1) * w, sheet.height())
+            self.frames.append(frame)
+
+        if len(self.frames) < self.frameCnt:
+            self.frame.after_idle(self._preload_spinner)
+        else:
+            self.spinner_sheet = None
+
+
+    @catch_exceptions
     def _show_busy_gui(self, enable:bool) -> None:
         """ Activate/deactivate the plot gui (show a progress icon) """
         def update(ind) -> None:
             if self.busy_fr == None or self.show_spinner == False: return
-            self.busyimg.configure(image=self.frames[ind], anchor=tk.CENTER)
+            if not self.frames:
+                self.busy_fr.after(self.frameSpd, update, ind)
+                return
+            self.busyimg.configure(image=self.frames[ind % len(self.frames)], anchor=tk.CENTER)
             self.busy_fr.after(self.frameSpd, update, (ind + 1) % self.frameCnt)
 
         self.show_spinner:bool = enable
         # Show the busy image
         if enable == True:
-            if not self.frames:
-                sheet:tk.PhotoImage = tk.PhotoImage(file=os.path.join(Context.plugin_dir, ASSET_DIR, "progress_sheet.png"))
-                w:int = sheet.width() // self.frameCnt
-                for i in range(self.frameCnt):
-                    frame:tk.PhotoImage = tk.PhotoImage()
-                    frame.tk.call(frame, 'copy', sheet, '-from', i * w, 0, (i + 1) * w, sheet.height())
-                    self.frames.append(frame)
-
             if self.sub_fr: self.sub_fr.grid_remove()
             self.route_lbl['text'] = lbls["plotting"].format(s=Context.router.src, d=Context.router.dest)
             self.busy_fr.grid(row=2, column=0, padx=10, pady=10, sticky=tk.NSEW)
@@ -672,6 +734,16 @@ class UI():
             results:requests.Response = Context.session.get(INDY_SEARCH, params={'q': inp.strip()},
                                                      headers={'User-Agent': Context.plugin_useragent}, timeout=3)
             return [m['name'] for m in results.json().get('matches', [])]
+        except:
+            return [inp]
+
+    def query_edgis(self, inp:str) -> list:
+        """ Autocompleter lookup against EDGIS's own system database: names, or objects with one should that change """
+        try:
+            results:requests.Response = Context.session.get(EDGIS_AUTOCOMPLETE, params={'q': inp.strip()},
+                                                     headers={'User-Agent': Context.plugin_useragent}, timeout=3)
+            names:list = [s.get('name') or s.get('system') if isinstance(s, dict) else s for s in results.json().get('suggestions', [])]
+            return [n for n in names if isinstance(n, str) and n]
         except:
             return [inp]
 

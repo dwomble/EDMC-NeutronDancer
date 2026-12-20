@@ -114,16 +114,13 @@ class Overlay():
 
         self.update_frame('Default', message)
 
+        # The alerts are about the system we're in: none between two waypoints, and the last one goes once it's done
         full:bool = Context.router.ship is not None and Context.router.ship.fuel_full
-        if Context.route.refuel(full):
+        if Context.route.at_waypoint() and Context.route.refuel(full):
             self.display_alert(ovr["refuel"])
-            return
-
-        if Context.route.is_neutron() == True:
-            Context.overlay.display_alert(ovr["neutron"])
-            return
-
-        if Context.route.refuel(full) and full and not Context.route.is_neutron():
+        elif Context.route.boost_here():
+            self.display_alert(ovr["neutron"])
+        else:
             self.clear_frame("Alert")
 
 
@@ -147,7 +144,7 @@ class Overlay():
 
     def display_alert(self, message:str = '') -> None:
         """ Display an alert message """
-        self.show_frame('Alert')
+        self.ovfrs['Alert'].visible = True # Clearing the last alert hid the frame
         self.update_frame('Alert', [{'size': 'large', 'text' : message}])
 
 
@@ -408,18 +405,18 @@ class Overlay():
         # Loop through the frames and create a preferences line for each
         vars:dict = {}; cbtns:dict = {}
         for name, fr in self.ovfrs.items():
-            nb.Label(ovrprefs, text=name, justify=tk.LEFT).grid(row=row, column=col, padx=10, pady=5, sticky=tk.W)
+            #nb.Label(ovrprefs, text=name, justify=tk.LEFT).grid(row=row, column=col, padx=10, pady=5, sticky=tk.E)
             col += 1
             for k in pref_opts:
                 var = bind_var(fr, k[0], k[2](value=getattr(fr, k[0])))
                 vars[f"{name}-{k[0]}"] = var
                 match k[3]:
                     case nb.Checkbutton:
-                        nb.Checkbutton(ovrprefs, text=k[1], variable=var).grid(row=row, column=col, padx=10, pady=0, sticky=tk.W)
+                        nb.Checkbutton(ovrprefs, text=name, variable=var).grid(row=row, column=col, padx=10, pady=0, sticky=tk.W)
                     case 'ColorPicker':
                         btn:tk.Button = tk.Button(ovrprefs, text=k[1], foreground=fr.text_colour, background="#555555",
                                                   command=partial(colour_picker, ovrprefs, name, k[1], var))
-                        btn.grid(row=row, column=col, padx=5, pady=0, sticky=tk.W)
+                        btn.grid(row=row, column=col, padx=(5,20), pady=0, sticky=tk.W)
                         cbtns[name] = btn
                 col += 1
 

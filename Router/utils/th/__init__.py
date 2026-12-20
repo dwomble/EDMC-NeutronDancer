@@ -12,12 +12,13 @@ from ..tkrichtext import RichLabel as _RichLabel, RichText as _RichText, RichScr
 from .autocompleter import Autocompleter
 from .placeholder import Placeholder, PlaceholderMixin
 from .tooltip import Tooltip
+from .progressbar import Progressbar
 
 from ..debug import Debug
 
 __all__ = ["TopLevel", "Frame", "LabelFrame", "Label", "Text", "RichText", "RichScrolledText", "Entry", "Button", "Radiobutton",
            "ComboBox", "Listbox", "Checkbutton", "Scale", "Spinbox", "Separator", "ScrollableFrame", "Tooltip", "Autocompleter",
-           "Placeholder", "resolve", "fit_window", "Collapsible", "PluginSlot"]
+           "Placeholder", "Progressbar", "resolve", "fit_window", "Collapsible", "PluginSlot"]
 
 DEBUG_FRAMES:bool = False # Turn this on to color each frame for debugging
 index:int = 0
@@ -64,6 +65,12 @@ class Base:
         theme.register(obj)
         if alt is not None:
             theme.register(alt)
+            # EDMC's theme.apply() regrids every pair it holds, and raises on destroyed widgets
+            obj.bind('<Destroy>', self._unpair, add='+')
+
+    def _unpair(self, event:tk.Event) -> None:
+        """ Drop this widget's pairs from EDMC's theme """
+        theme.widgets_pair[:] = [p for p in theme.widgets_pair if p[0][0] is not self.obj]
 
     def grid(self, *args, **kw) -> Any:
         """ theme.register_alternate() needs grid options, so we intercept grid() calls to register them.
@@ -206,17 +213,18 @@ class Text(tk.Text):
         theme.update(self)
 
 class _RichBgSync:
-    """ Re-renders set_html() output on bg change -- tags bake in the old bg otherwise. """
+    """ Re-renders set_html() output on a colour change, since tags bake in the old colours """
     _last_html:str|None = None
 
     def set_html(self, html:str, strip:bool = True) -> None:
         self._last_html = html
+        self.html_parser.link_color = getattr(theme, 'current', {}).get('highlight', 'blue') # type: ignore
         super().set_html(html, strip=strip) # type: ignore
 
     def configure(self, cnf=None, **kw) -> Any:
         result = super().configure(cnf, **kw) # type: ignore
-        changed_bg:bool = (isinstance(cnf, dict) and 'background' in cnf) or 'background' in kw
-        if changed_bg and self._last_html is not None:
+        keys:set = set(kw) | (set(cnf) if isinstance(cnf, dict) else set())
+        if keys & {'background', 'foreground'} and self._last_html is not None:
             self.set_html(self._last_html)
         return result
 
@@ -370,7 +378,7 @@ class ComboBox(Base):
             self.alt['menu'].delete(0, 'end')
             for item in menu:
                 self.alt['menu'].add_command(label=item, command=tk._setit(self._variable, item))
-            self._variable.set(menu[0])
+            self._variable.set(menu[0] if menu else '')
             self._wire_alt_menu()
 
     def bind(self, sequence:str, func, **kw) -> None:

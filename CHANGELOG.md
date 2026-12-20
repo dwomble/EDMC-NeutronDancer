@@ -1,5 +1,43 @@
 # EDMC-NeutronDancer Changelog
 
+## v4.1.0 2026-12-30
+
+### New Features
+
+* The [EDGIS Neutron Plotter](https://edgis.elitedangereuse.fr/?tool=route), with an optional fuel check that adds the scoop stops a route needs and refuses a route that would strand the ship (thanks [aymeric45](https://github.com/aymeric45))
+* Plugin setting to personalize your list of routers (there are 15 in total).
+* The progress display shows the estimated time of arrival as `{et}` for custom layouts
+
+### Changes
+
+* All plotters now just use ship to determine required parameters instead of a mix of manual entry and calculated values.
+* The two clipboard copy checkboxes are now one setting:
+  * Never
+  * After an FSD jump
+  * On opening the galaxy map
+  * Both
+* For anyone who never saved the plugin's settings, the default is Both.
+* Route following, clipboard and plotting improvements (thanks [aymeric45](https://github.com/aymeric45))
+  * Plotters' source system is filled in with your current system, or the carrier's for the Fleet Carrier plotter
+  * Copies to the clipboard are always the next system to jump to, so on body and trade routes it's the next system rather than the one you're in
+  * The `!nd next` and `!nd prev` commands and hotkeys copy the new waypoint, when copying after a jump is enabled
+  * Opening the galaxy map copies once, so a system copied while in the map isn't overwritten
+  * Overlay alerts follow the system you're in, and the refuel alert clears as soon as the tanks are full
+  * Routes are exported as UTF-8, as they're imported
+  * A plot that's cancelled or replaced by a newer one no longer shows its route or error
+* Jump metrics (jumps per hour, distance per hour etc.) now ignore slow outlier jumps
+
+### Bug Fixes
+
+* Route and save fixes (thanks [aymeric45](https://github.com/aymeric45))
+  * Fixed route progress being lost on jumps to systems between waypoints, and on every jump of a body route
+  * Fixed routes that visit a system twice jumping back to the first visit
+  * Fixed a refitted ship's new loadout being overwritten by the old one on a ship swap or exit
+  * Fixed a misleading "no response" error when a route server returns an error page instead of its usual reply
+  * Fixed a save that fails part way leaving a cut-short route or ship file
+  * Preload busy animation images to prevent delay on first plot
+* Notices colors now honor the theme colors
+
 ## v4.0.0 2026-12-04
 
 ### New Features
@@ -20,6 +58,7 @@
 
 * Stopped duplicate entries and placeholders from appearing in dropdown menus
 * Fixed a route cancelation timing bug
+* FIxed a small theme issue with the Neutron Plotter's "via" rows
 
 ## v3.0.0 2026-11-09
 

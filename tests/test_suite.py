@@ -31,7 +31,7 @@ sys.path.insert(0, str(plugin_dir))
 
 from harness import TestHarness
 from Router.route_window import RouteWindow
-from Router.constants import SPANSH_ROUTE, NAME, lbls
+from Router.constants import SPANSH_ROUTE, NAME, COPY_JUMP, COPY_GALMAP, lbls
 from Router.route import Route
 from Router.ship import Ship
 from Router.plotters import PLOTTER_SPECS, _boxel_coords, _boxel_exists, _boxel_prefix
@@ -61,6 +61,10 @@ def _plot(harness:TestHarness, plotter) -> tuple:
     router = harness.plugin.router
     if PLOTTER_SPECS[router.last_plot].url not in {c['url'] for c in mock_requests.calls[before:]}: return '', {}
     return router.last_plot, router.route_params[router.last_plot]
+
+def _router_module(harness:TestHarness):
+    """ The route manager module of the plugin this test loaded, which each test imports afresh. """
+    return sys.modules[type(harness.plugin.router).__module__]
 
 def _queue_notices(text:str) -> None:
     mock_requests.queue_response("get", mock_requests.MockResponse(status_code=200, content=text))
@@ -424,6 +428,31 @@ class TestRouteMethods:
         assert route.jumps[0][1] == dest
         assert abs(route.jumps[0][2] - dist) < 0.01  # Allow for rounding
 
+    def test_eta_times_refuels_separately(self, harness:TestHarness) -> None:
+        """ Refuelling jumps use their own average, or two minutes more than other jumps until one is timed. """
+        hdrs:list = ['System Name', 'Refuel']
+        route = Route(hdrs, [['A', 'No'], ['B', 'Yes'], ['C', 'No'], ['D', 'Yes'], ['E', 'No']], 1)
+        route.jumps = [[0, 'A', 50], [60, 'B', 50]]
+        assert route.eta() == 60 + 2 * 180
+
+        route.offset = 3
+        route.jumps += [[360, 'C', 50], [420, 'D', 50]]
+        assert route.eta() == 300
+
+        harness.config.set(f"{harness.plugin.plugin_name}_progress_display", "{et}")
+        assert route._neutron_details() == '5m'
+        route.jumps = [[0, 'A', 50], [600, 'B', 50]]
+        assert route._neutron_details() == '12m'
+
+    def test_rates_skip_long_breaks(self, harness:TestHarness) -> None:
+        """ A gap over ten minutes is a break, left out of the ETA and the hourly rates. """
+        route = Route(['System Name', 'Refuel'], [['A', 'No'], ['B', 'No'], ['C', 'No'], ['D', 'Yes'], ['E', 'No']], 3)
+        route.jumps = [[0, 'A', 50], [60, 'B', 50], [1300, 'C', 50], [1360, 'D', 40]]
+
+        assert route.eta() == 180
+        assert route.jumps_per_hour() == 60
+        assert route.dist_per_hour() == 2700
+
 
 class TestRouteNavigation:
     """ Moving along a route via real navigation events, not by calling update_route() directly. """
@@ -454,6 +483,113 @@ class TestRouteNavigation:
 
         assert harness.plugin.route.offset == 0
         assert harness.plugin.route.next_stop() == 'Bleae Thua RX-L d7-28'
+
+    def test_between_waypoints_keeps_waypoint(self, harness:TestHarness) -> None:
+        """A jump to a system between two waypoints keeps the next waypoint, shown and copied alike."""
+        self._import(harness, "neutron-Bleae-Smojue.csv")
+        self._jump(harness, 'Bleae Thua NI-B b27-5')
+
+        self._jump(harness, 'Apurui') # not a row: a neutron route only lists its waypoints
+
+        assert harness.plugin.route.offset == 0
+        assert harness.plugin.route.next_system() == 'Bleae Thua RX-L d7-28'
+        assert harness.plugin.ui.waypoint_btn.cget('text').startswith('Bleae Thua RX-L d7-28')
+        harness.clipboard.clear()
+        harness.plugin.ui.waypoint_btn.invoke()
+        assert harness.clipboard.get() == 'Bleae Thua RX-L d7-28'
+
+    def test_next_button_between_waypoints(self, harness:TestHarness) -> None:
+        """The next button after a jump between waypoints moves on from the current waypoint, not from the start."""
+        self._import(harness, "neutron-Bleae-Smojue.csv")
+        self._jump(harness, 'Bleae Thua NI-B b27-5')
+        self._jump(harness, 'Apurui')
+
+        harness.plugin.ui.waypoint_next_btn.obj.invoke() # one click: the themed wrapper's invoke() runs both of its widgets
+
+        assert harness.plugin.route.offset == 1
+        assert harness.plugin.route.next_system() == 'Bleae Thua ZJ-I d9-101'
+
+    def test_arrival_after_leg_copies_next(self, harness:TestHarness) -> None:
+        """Reaching a waypoint after jumps between waypoints copies the one after it."""
+        self._import(harness, "neutron-Bleae-Smojue.csv")
+        self._jump(harness, 'Bleae Thua NI-B b27-5')
+        self._jump(harness, 'Apurui')
+        harness.clipboard.clear()
+
+        self._jump(harness, 'Bleae Thua RX-L d7-28')
+
+        assert harness.plugin.route.offset == 1
+        assert harness.clipboard.get() == 'Bleae Thua ZJ-I d9-101'
+
+    def test_waypoint_case_insensitive(self, harness:TestHarness) -> None:
+        """A waypoint is found whatever the case of the journal's system name."""
+        self._import(harness, "neutron-Bleae-Smojue.csv")
+
+        self._jump(harness, 'BLEAE THUA RX-L D7-28')
+
+        assert harness.plugin.route.offset == 1
+
+    def test_body_route_arrival_keeps_first_body(self, harness:TestHarness) -> None:
+        """Reaching a system of a body route leaves its first body as the next stop."""
+        self._import(harness, "riches-Apurui-M23.csv")
+
+        self._jump(harness, 'HIP 89264')
+
+        assert harness.plugin.route.offset == -1
+        assert harness.plugin.route.next_stop() == 'HIP 89264 6'
+
+    def test_body_route_next_system_after_bodies(self, harness:TestHarness) -> None:
+        """After the bodies of a system, reaching the next system leaves its first body as the next stop."""
+        self._import(harness, "riches-Apurui-M23.csv")
+        self._jump(harness, 'HIP 89264')
+        for _ in range(3): self._chat(harness, 'next')
+
+        self._jump(harness, 'Swoilz DN-E b4-5')
+
+        assert harness.plugin.route.offset == 2
+        assert harness.plugin.route.next_stop() == 'Swoilz DN-E b4-5 A 6'
+
+    def test_body_route_keeps_bodies_done(self, harness:TestHarness) -> None:
+        """Finding the system again while among its bodies, at startup for one, keeps the bodies done."""
+        hdrs = ['System Name', 'Body', 'Jumps']
+        route = Route(hdrs, [['Sol', 'Sol 1', 0], ['Deciat', 'Deciat 1', 1], ['Deciat', 'Deciat 4 a', 0], ['Deciat', 'Deciat 6', 0]], 1)
+
+        route.update_route(0, 'Deciat')
+
+        assert route.offset == 1
+        assert route.next_stop_display() == 'Deciat 4 a'
+
+    def test_body_route_jump_copies_next_system(self, harness:TestHarness) -> None:
+        """Reaching a system of a body route copies the next system to jump to, not the one we're in."""
+        self._import(harness, "riches-Apurui-M23.csv")
+        harness.clipboard.clear()
+
+        self._jump(harness, 'HIP 89264')
+
+        assert harness.clipboard.get() == 'Swoilz DN-E b4-5'
+
+    def test_trade_route_jump_copies_next_system(self, harness:TestHarness) -> None:
+        """Reaching a hop of a trade route with several commodities copies the next hop's system."""
+        hdrs = ['System Name', 'Station Name', 'Commodity', 'Amount', 'Profit', 'Jumps']
+        harness.plugin.route = Route(hdrs, [['Sol', 'Abraham Lincoln', 'Gold', 100, 1000, 0],
+                                            ['Deciat', 'Garay Terminal', 'Silver', 100, 900, 1],
+                                            ['Deciat', 'Garay Terminal', 'Palladium', 50, 800, 0],
+                                            ['Apurui', 'Malzberg Vision', 'Gold', 100, 1000, 1]], 0)
+        harness.clipboard.clear()
+
+        self._jump(harness, 'Deciat')
+
+        assert harness.clipboard.get() == 'Apurui'
+
+    def test_body_route_galaxy_map_copies_next_system(self, harness:TestHarness) -> None:
+        """Opening the galaxy map among the bodies of a system copies the next system to jump to."""
+        self._import(harness, "riches-Apurui-M23.csv")
+        self._jump(harness, 'HIP 89264')
+        harness.clipboard.clear()
+
+        harness.fire_event({"event": "Music", "MusicTrack": "GalaxyMap"})
+
+        assert harness.clipboard.get() == 'Swoilz DN-E b4-5'
 
     def test_start_of_route(self, harness:TestHarness) -> None:
         """!nd previous at the start of the route doesn't move further back."""
@@ -560,8 +696,149 @@ class TestRouteNavigation:
         assert int(harness.plugin.route.total_dist()) == 16458
 
 
+class TestPrefs:
+    """ Plugin options read from EDMC's config. """
+
+    def test_unsaved_options_take_their_default(self, harness:TestHarness) -> None:
+        """ An option never saved in the settings takes the default its control shows, not None. """
+        for name in ('copy_on', 'copy_on_jump', 'copy_on_galmap', 'local_router', 'hidden_routers'):
+            harness.config.delete(f"{harness.plugin.plugin_name}_{name}")
+
+        harness.plugin.prefs._load_prefs()
+
+        assert harness.plugin.prefs.copy_on == COPY_JUMP | COPY_GALMAP
+        assert harness.plugin.prefs.hidden_routers == ['Local', 'EarthLike', 'Ammonia', 'RockyMetal']
+
+    def test_local_router_checkbox_migrates(self, harness:TestHarness) -> None:
+        """ Safety Dancer switched on by its old checkbox stays offered once it's in the routers listbox. """
+        harness.config.delete(f"{harness.plugin.plugin_name}_hidden_routers")
+        harness.config.set(f"{harness.plugin.plugin_name}_local_router", True)
+
+        harness.plugin.prefs._load_prefs()
+
+        assert harness.plugin.prefs.hidden_routers == ['EarthLike', 'Ammonia', 'RockyMetal']
+
+    def test_copy_checkboxes_migrate(self, harness:TestHarness) -> None:
+        """ The two old copy checkboxes become the copy_on bitmap, and are removed. """
+        name:str = harness.plugin.plugin_name
+        for jump, galmap, bits in ((True, True, 3), (True, False, 1), (False, True, 2), (False, False, 0)):
+            harness.config.delete(f"{name}_copy_on")
+            harness.config.set(f"{name}_copy_on_jump", jump)
+            harness.config.set(f"{name}_copy_on_galmap", galmap)
+
+            harness.plugin.prefs._load_prefs()
+
+            assert harness.plugin.prefs.copy_on == bits
+            assert harness.config.get(f"{name}_copy_on_jump") is None
+            assert harness.config.get(f"{name}_copy_on_galmap") is None
+
+    def test_galaxy_map_copy_turned_off(self, harness:TestHarness) -> None:
+        """ With its option off, opening the galaxy map leaves the clipboard alone. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
+        harness.config.set(f"{harness.plugin.plugin_name}_copy_on", COPY_JUMP)
+        harness.plugin.prefs._load_prefs()
+        harness.clipboard.clear()
+
+        harness.fire_event({"event": "Music", "MusicTrack": "GalaxyMap"})
+
+        assert harness.clipboard.get() == ''
+
+    def test_hidden_routers_leave_menus(self, harness:TestHarness) -> None:
+        """ Hidden routers leave menus, and the last displayed form is remembered separately from the last plot. """
+        harness.plugin.router.last_plot = 'Neutron'
+        harness.plugin.ui.last_displayed = 'Neutron'
+        harness.plugin.ui.show_frame('Galaxy')
+        assert harness.plugin.ui.last_displayed == 'Galaxy'
+        assert harness.plugin.router.last_plot == 'Neutron'
+        harness.config.set(f"{harness.plugin.plugin_name}_hidden_routers", ['Galaxy', 'Trade'])
+        harness.plugin.prefs._load_prefs()
+
+        harness.plugin.ui.refresh_route_types()
+
+        offered:tuple = harness.plugin.ui.plotters['Neutron'].routedd['values']
+        assert PLOTTER_SPECS['Galaxy'].label not in offered and PLOTTER_SPECS['Trade'].label not in offered
+        assert PLOTTER_SPECS['Neutron'].label in offered
+        assert harness.plugin.ui.last_displayed == 'Galaxy'
+        assert harness.plugin.router.last_plot == 'Neutron'
+        assert harness.plugin.ui.sub_fr is None
+        assert harness.plugin.ui.router.get() == ''
+
+        harness.config.set(f"{harness.plugin.plugin_name}_hidden_routers", list(harness.plugin.router.route_types))
+        harness.plugin.prefs._load_prefs()
+        harness.plugin.ui.refresh_route_types()
+
+        assert not harness.plugin.ui.plotters['Neutron'].routedd['values']
+        assert harness.plugin.ui.last_displayed == 'Galaxy'
+        assert harness.plugin.router.last_plot == 'Neutron'
+
+    def test_router_checkbuttons_save(self, harness:TestHarness, monkeypatch) -> None:
+        """ Unselected routers are hidden, Safety Dancer follows its entry, and an empty choice changes nothing. """
+        monkeypatch.setattr(harness.plugin.localdata, 'check_local_data', lambda: None)
+        prefs = harness.plugin.prefs
+        prefs.prefs_frame(harness.parent)
+        name:str = harness.plugin.plugin_name
+
+        for n, v in prefs.router_vars.items(): v.set(n not in ('Boxel', 'Local'))
+        prefs.save_prefs()
+        assert harness.config.get(f"{name}_hidden_routers") == ['Local', 'Boxel'] and prefs.hidden_routers == ['Local', 'Boxel']
+        assert harness.config.get_bool(f"{name}_local_router") is False
+
+        prefs.router_vars['Local'].set(True)
+        prefs.save_prefs()
+        assert harness.config.get_bool(f"{name}_local_router") is True
+
+        for v in prefs.router_vars.values(): v.set(False)
+        prefs.save_prefs()
+        assert harness.config.get(f"{name}_hidden_routers") == ['Boxel']
+
+
 class TestShipLoadout:
     """Test ship loadout and switching."""
+
+    def test_refit_updates_current_ship(self, harness:TestHarness) -> None:
+        """ A new loadout for the ship we're in replaces the old one, in use and when saved. """
+        harness.play_sequence('loadout')
+        router = harness.plugin.router
+        old_mass:float = router.ship.base_mass
+
+        harness.fire_event({**router.ship.loadout, 'event': 'Loadout', 'UnladenMass': router.ship.loadout['UnladenMass'] + 100})
+
+        assert router.ship.base_mass == pytest.approx(old_mass + 100)
+        rng:str = f"{router.ship.get_range(router.cargo):.2f}"
+        assert harness.plugin.ui.plotters['Neutron']._ship_range() == (rng, router.ship.supercharge_multiplier)
+
+        router.save()
+        router.ship = None # read it back from its file
+        saved = router.load_ship(router.ship_id)
+        assert saved is not None and saved.base_mass == pytest.approx(old_mass + 100)
+
+    def test_same_loadout_keeps_ship(self, harness:TestHarness, monkeypatch) -> None:
+        """ The loadout the game sends again and again for the ship we're in, its fit unchanged, changes nothing. """
+        harness.play_sequence('loadout')
+        router = harness.plugin.router
+        ship = router.ship
+        calls:list = []
+        monkeypatch.setattr(harness.plugin.ui, 'switch_ship', lambda s: calls.append('switch'))
+        monkeypatch.setattr(router, 'save_ship', lambda s: calls.append('save'))
+        modules:list = [{**m, 'Health': 0.5} for m in ship.loadout['Modules']]
+
+        harness.fire_event({**ship.loadout, 'event': 'Loadout', 'Modules': modules, 'HullHealth': 0.5})
+
+        assert router.ship is ship
+        assert calls == []
+
+    def test_engineering_refit_updates_ship(self, harness:TestHarness) -> None:
+        """ Engineering a module is a refit: the new loadout replaces the old one. """
+        harness.play_sequence('loadout')
+        router = harness.plugin.router
+        ship = router.ship
+        modules:list = [{**m, 'Engineering': {'BlueprintName': 'Misc_LightWeight', 'Level': 1, 'Quality': 0.5}}
+                        if m['Slot'] == 'Armour' else m for m in ship.loadout['Modules']]
+
+        harness.fire_event({**ship.loadout, 'event': 'Loadout', 'Modules': modules})
+
+        assert router.ship is not ship
+        assert router.ship.loadout['Modules'] == modules
 
     def test_bad_event(self, harness:TestHarness) -> None:
         """Test bad loadout event."""
@@ -686,6 +963,35 @@ class TestExporting:
         assert os.path.exists(out)
         os.remove(out)
 
+    def test_export_keeps_names(self, harness:TestHarness, tmp_path:Path) -> None:
+        """ A route whose names go beyond ASCII is exported, and imports back the same. """
+        names:list = ['Sol', 'Côte Station', 'Jùnzhōng', 'Øresund']
+        harness.plugin.route = Route(['System Name', 'Jumps'], [[n, i] for i, n in enumerate(names)])
+        out:str = str(tmp_path / 'route.csv')
+        with patch('Router.csv.filedialog.asksaveasfilename', return_value=out):
+            assert harness.plugin.csv.write(harness.plugin.route)
+        assert harness.plugin.router.import_route(out)
+        assert [r[harness.plugin.route.sc] for r in harness.plugin.route.route] == names
+
+
+class TestSaving:
+    """ State files """
+
+    def test_failed_save_keeps_last_state(self, harness:TestHarness, tmp_path:Path, monkeypatch) -> None:
+        """ A save that fails half way leaves route.json as the last save wrote it, rather than cut short. """
+        monkeypatch.setattr(harness.plugin, 'plugin_dir', str(tmp_path))
+        router = harness.plugin.router
+        harness.plugin.route = Route(['System Name', 'Jumps'], [['Sol', 0], ['Colonia', 1]])
+        router.save()
+        files:list = list(tmp_path.rglob('route.json'))
+        assert len(files) == 1
+        last:dict = json.loads(files[0].read_text())
+
+        router.history = ['Sol', object()] # json can't write this, and fails once it has written what comes before it
+        router.save()
+
+        assert json.loads(files[0].read_text()) == last
+
 
 class TestCargo:
     """Test cargo management."""
@@ -777,6 +1083,99 @@ class TestChatCommands:
         assert harness.plugin.ui.parent is not None
         assert harness.plugin.ui.parent.clipboard_get() == ''
 
+    def _chat(self, harness:TestHarness, command:str) -> None:
+        harness.fire_event({"event": "SendText", "To": "local", "Message": f"!nd {command}"})
+
+    def test_next_and_previous_copy(self, harness:TestHarness):
+        """ !nd next and previous put the new waypoint in the clipboard, as a jump onto a waypoint does. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Voqooe.csv")) == True
+        harness.config.set(f"{harness.plugin.plugin_name}_copy_on", COPY_JUMP)
+        harness.plugin.prefs._load_prefs()
+        harness.clipboard.clear()
+
+        self._chat(harness, 'next')
+        assert harness.clipboard.get() == 'Bleae Thua RX-L d7-28'
+
+        self._chat(harness, 'Prev ') # as a phone keyboard may send it
+        assert harness.plugin.route.next_stop() == 'Bleae Thua NI-B b27-5'
+        assert harness.clipboard.get() == 'Bleae Thua NI-B b27-5'
+
+    def test_next_without_copy_on_jump(self, harness:TestHarness):
+        """ With copying on jumps turned off, !nd next only moves. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Voqooe.csv")) == True
+        harness.config.set(f"{harness.plugin.plugin_name}_copy_on", COPY_GALMAP)
+        harness.plugin.prefs._load_prefs()
+        harness.clipboard.clear()
+
+        self._chat(harness, 'next')
+
+        assert harness.plugin.route.next_stop() == 'Bleae Thua RX-L d7-28'
+        assert harness.clipboard.get() == ''
+
+    def test_copy_at_end_of_route(self, harness:TestHarness):
+        """ At the end of the route !nd copy leaves the clipboard alone rather than copying "End of the road!". """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Voqooe.csv")) == True
+        harness.plugin.route.offset = len(harness.plugin.route.route)-1
+        from Router.utils.misc import copy_to_clipboard
+        copy_to_clipboard(harness.plugin.ui.parent, 'Sol')
+
+        self._chat(harness, 'copy')
+        self._chat(harness, 'next')
+
+        assert harness.clipboard.get() == 'Sol'
+
+
+class TestClipboard:
+    """ What goes in the clipboard """
+
+    def _bodies(self, harness:TestHarness, offset:int = 0) -> Route:
+        """ A route through bodies, two of them in one system """
+        harness.plugin.route = Route(['System Name', 'Body Name', 'Jumps'],
+                                     [['Sol', 'Sol', 0], ['Achenar', 'Achenar 1', 2], ['Achenar', 'Achenar 2', 0], ['Alioth', 'Alioth 3', 3]], offset)
+        return harness.plugin.route
+
+    def test_body_route_copies_next_system(self, harness:TestHarness) -> None:
+        """ A route through bodies copies the next system to jump to, not a body nor the system we're in. """
+        route = self._bodies(harness)
+        assert route.next_jump() == 'Achenar'
+
+        harness.plugin.hotkeys.copy()
+        assert harness.clipboard.get() == 'Achenar' # not the body, Achenar 1
+
+        route.offset = 1
+        harness.plugin.router.system = 'Achenar'
+        harness.plugin.hotkeys.copy()
+        assert harness.clipboard.get() == 'Alioth' # past Achenar 2, in the system we're in
+
+    def test_waypoint_button_at_end_of_route(self, harness:TestHarness) -> None:
+        """ The waypoint button copies nothing once the route is done. """
+        route = self._bodies(harness, offset=3)
+        harness.plugin.ui.update_progress()
+        harness.clipboard.clear()
+
+        harness.plugin.ui.waypoint_btn.obj.invoke()
+
+        assert route.next_stop() == 'End of the road!'
+        assert harness.clipboard.get() == ''
+
+    def test_galaxy_map_copies_once(self, harness:TestHarness) -> None:
+        """ Opening the galaxy map copies the next waypoint once: a copy made in the map stays while it's open. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Voqooe.csv")) == True
+        harness.fire_dashboard_event({"GuiFocus": edmc_data.GuiFocusNoFocus})
+        harness.clipboard.clear()
+
+        harness.fire_dashboard_event({"GuiFocus": edmc_data.GuiFocusGalaxyMap})
+        assert harness.clipboard.get() == 'Bleae Thua NI-B b27-5'
+
+        from Router.utils.misc import copy_to_clipboard
+        copy_to_clipboard(harness.plugin.ui.parent, 'Sol')
+        harness.fire_dashboard_event({"GuiFocus": edmc_data.GuiFocusGalaxyMap, "Fuel": {"FuelMain": 10.0, "FuelReservoir": 0.5}})
+        assert harness.clipboard.get() == 'Sol'
+
+        harness.fire_dashboard_event({"GuiFocus": edmc_data.GuiFocusNoFocus})
+        harness.fire_dashboard_event({"GuiFocus": edmc_data.GuiFocusGalaxyMap})
+        assert harness.clipboard.get() == 'Bleae Thua NI-B b27-5'
+
 def _synthetic_build(folder:Path, rows:list|None = None) -> dict:
     """ Indexes from synthetic dumps: by default neutrons every 200 Ly along z, with K stars every 40 Ly. """
     import gzip
@@ -817,6 +1216,14 @@ class TestShipyardSwap:
         assert saved.fuel == ship.tank_size - 3 and 'FuelLevel' not in saved.loadout
         saved.fuel = saved.tank_size
         assert saved.fuel_full
+
+    def test_reservoir_topup_stays_full(self, harness:TestHarness):
+        """ Refilling the reservoir after refuelling doesn't count as the tanks no longer being full """
+        harness.play_sequence('loadout')
+        ship:Ship = harness.plugin.router.ship
+        assert ship.internal_tank_size > 0
+        harness.fire_dashboard_event({'Fuel': {'FuelMain': ship.tank_size - ship.internal_tank_size / 2}})
+        assert ship.fuel_full
 
     def test_swap_existing_ship(self, harness:TestHarness):
         """Test swapping to a previously loaded ship."""
@@ -972,6 +1379,83 @@ class TestOverlay:
         assert 'Gold' in detail_line
         assert 'PD jc=' not in detail_line  # customizable template must not be used here
 
+    def _alert(self, harness:TestHarness) -> str:
+        """ The text of the overlay's alert frame, '' when there is none """
+        msgs:dict = harness.plugin.overlay.msgs.get('Alert', {})
+        return next((m['text'] for m in msgs.values() if 'msgid' in m), '')
+
+    def test_neutron_alert_at_the_neutron_star(self, harness:TestHarness) -> None:
+        """ "Neutron Boost Here" shows at a neutron star of the route, not at the waypoint before it. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
+
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Bleae Thua RX-L d7-28"}) # not a neutron star, the next waypoint is
+        assert self._alert(harness) == ''
+
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Bleae Thua ZJ-I d9-101"})
+        assert self._alert(harness) == "Neutron Boost Here"
+
+    def test_neutron_alert_between_waypoints(self, harness:TestHarness) -> None:
+        """ The alert goes in the systems between two waypoints, and shows again at the next neutron star. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Bleae Thua ZJ-I d9-101"})
+        assert self._alert(harness) == "Neutron Boost Here"
+
+        # A system between two waypoints
+        harness.plugin.route.update_route(0, "Bleia Eohn AA-A h0")
+        harness.plugin.overlay.update_overlays()
+        assert self._alert(harness) == ''
+
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Bleia Eohn ZL-J d10-47"})
+        assert self._alert(harness) == "Neutron Boost Here"
+        assert harness.plugin.overlay.ovfrs['Alert'].visible == True
+
+    def test_no_neutron_alert_at_destination(self, harness:TestHarness) -> None:
+        """ A neutron star at the end of the route needs no boost. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Droju QU-V d3-48"})
+        assert self._alert(harness) == "Neutron Boost Here"
+
+        harness.fire_event({"event": "FSDJump", "StarSystem": "Smojue DR-N d6-34"})
+        assert self._alert(harness) == ''
+
+    def test_refuel_alert_at_its_system(self, harness:TestHarness) -> None:
+        """ "Refuel Here" shows in the system to refuel at, and goes once we've left it. """
+        harness.plugin.route = Route(['System Name', 'Jumps', 'Refuel'], [['Sol', 0, False], ['Alpha Centauri', 1, True], ['Barnard\'s Star', 1, False]])
+        route = harness.plugin.route
+        overlay = harness.plugin.overlay
+
+        route.update_route(0, 'Alpha Centauri')
+        overlay.update_overlays()
+        assert self._alert(harness) == "Refuel Here"
+
+        route.update_route(0, 'Luhman 16')
+        overlay.update_overlays()
+        assert self._alert(harness) == ''
+
+    def test_refuelling_clears_refuel_notice(self, harness:TestHarness) -> None:
+        """ Filling the tanks, which only Status.json reports, hides the refuel icon and alert at once. """
+        harness.play_sequence('loadout')
+        ship = harness.plugin.router.ship
+        harness.fire_dashboard_event({'Fuel': {'FuelMain': ship.tank_size - 10, 'FuelReservoir': 0.5}})
+        harness.plugin.route = Route(['System Name', 'Jumps', 'Refuel'], [['Sol', 0, False], ['Alpha Centauri', 1, True], ['Barnard\'s Star', 1, False]])
+        harness.plugin.route.update_route(0, 'Alpha Centauri')
+        ui = harness.plugin.ui
+        ui.update_progress()
+        harness.plugin.overlay.update_overlays()
+        assert str(ui.fuel_img) in str(ui.waypoint_btn.cget('image')) # Tk gives the image name in a tuple
+        assert self._alert(harness) == "Refuel Here"
+
+        harness.fire_dashboard_event({'Fuel': {'FuelMain': ship.tank_size, 'FuelReservoir': 0.5}})
+
+        assert str(ui.fuel_img) not in str(ui.waypoint_btn.cget('image'))
+        assert self._alert(harness) == ''
+
+    def test_refuel_journal_events(self, harness:TestHarness) -> None:
+        """ The journal's refuel events are left to Status.json and do nothing on their own. """
+        harness.play_sequence('loadout')
+        for event in ({"event": "RefuelAll", "Cost": 100, "Amount": 10.0}, {"event": "FuelScoop", "Scooped": 5.0, "Total": 32.0}):
+            harness.fire_event(event)
+
     def test_invalid_format(self, harness:TestHarness, monkeypatch) -> None:
         """Ensure update_overlays handles invalid progress_display format."""
 
@@ -1094,6 +1578,19 @@ class TestHotkeyCommands:
         harness.plugin.hotkeys.copy()
         assert harness.plugin.ui.parent is not None
         assert harness.plugin.ui.parent.clipboard_get() == 'Bleae Thua NI-B b27-5'
+
+    def test_next_hotkey_copies(self, harness:TestHarness) -> None:
+        """ The next and previous hotkeys put the new waypoint in the clipboard, as the chat commands do. """
+        assert harness.plugin.router.import_route(str(Path(__file__).parent / "config" / "neutron-Bleae-Smojue.csv")) == True
+        harness.config.set(f"{harness.plugin.plugin_name}_copy_on", COPY_JUMP)
+        harness.plugin.prefs._load_prefs()
+        harness.clipboard.clear()
+
+        harness.plugin.hotkeys.next()
+        assert harness.clipboard.get() == 'Bleae Thua RX-L d7-28'
+
+        harness.plugin.hotkeys.previous()
+        assert harness.clipboard.get() == 'Bleae Thua NI-B b27-5'
 
 class TestSpanshEnrichment:
     @pytest.mark.parametrize('subtype, cls', [("G (White-Yellow) Star", "G"), ("M (Red dwarf) Star", "M"), ("L (Brown dwarf) Star", "L"),
@@ -1233,6 +1730,149 @@ class TestPlotMethods:
                                           {'name': 'Solati', 'mainStar': 'K', 'neutron': False}]})
         assert harness.plugin.ui.query_indy('Sol') == ['Sol', 'Solati']
 
+    def test_edgis_plot_creates_route(self, harness:TestHarness) -> None:
+        """ EDGIS's jumps follow the source; a row is a neutron when the jump leaving it is supercharged. """
+        jump:dict = {'id64': 1, 'spectral': 'N', 'x': 1.0, 'y': 2.0, 'z': 3.0, 'fuel_in_tank': None, 'fuel_used': None, 'must_refuel': None}
+        _respond('post', 200, {'source': 'Sol', 'destination': 'Colonia', 'straight_line_ly': 22000.47, 'source_id64': 10477373803,
+                               'source_coords': {'x': 0, 'y': 0, 'z': 0}, 'fuel': None, 'jumps': [
+            {**jump, 'system': "Jackson's Lighthouse", 'type': 'regular', 'neutron_star': True, 'distance_jumped': 59.4, 'distance_left': 22130.7},
+            {**jump, 'system': 'HIP 69328', 'type': 'boost', 'neutron_star': True, 'distance_jumped': 321.98, 'distance_left': 21909.54},
+            {**jump, 'system': 'Colonia', 'type': 'boost', 'neutron_star': False, 'distance_jumped': 359.17, 'distance_left': 0.0}]})
+
+        harness.plugin.router.plot_route('EDGIS', {'from': 'Sol', 'to': 'Colonia', 'range': '60', 'supercharge': 6, 'cargo': 0, 'ship': ''})
+        _wait_plot(harness)
+
+        assert mock_requests.calls[-1]['json'] == {'from': 'Sol', 'to': 'Colonia', 'range': 60.0, 'supercharge': 6, 'cargo': 0}
+        route = harness.plugin.route
+        assert [r[route.colind('System Name')] for r in route.route] == ['Sol', "Jackson's Lighthouse", 'HIP 69328', 'Colonia']
+        assert [r[route.colind('Neutron')] for r in route.route] == [False, True, True, False]
+        assert route.colind('Refuel') is None # no ship, no fuel
+        assert route.total_jumps() == 3
+        assert route.navroute['HIP 69328']['StarPos'] == [1.0, 2.0, 3.0]
+        assert route.navroute['Sol']['SystemAddress'] == 10477373803
+
+    def test_edgis_sends_loadout(self, harness:TestHarness) -> None:
+        """ With a ship EDGIS gets its loadout as SLEF, and each jump of the route gets its fuel. """
+        harness.play_sequence('loadout')
+        ship = harness.plugin.router.ship
+        jump:dict = {'x': 1.0, 'y': 0.0, 'z': 0.0, 'type': 'regular', 'neutron_star': False}
+        _respond('post', 200, {'source': 'Sol', 'straight_line_ly': 100.0, 'fuel': {'safe': True, 'tank_size': 32.0}, 'jumps': [
+            {**jump, 'system': 'A', 'distance_jumped': 50.0, 'distance_left': 50.0, 'fuel_in_tank': 29.5, 'fuel_used': 2.5, 'must_refuel': True},
+            {**jump, 'system': 'B', 'distance_jumped': 50.0, 'distance_left': 0.0, 'fuel_in_tank': 27.0, 'fuel_used': 2.5, 'must_refuel': False}]})
+
+        harness.plugin.router.plot_route('EDGIS', {'from': 'Sol', 'to': 'B', 'range': '50', 'supercharge': 4, 'cargo': 8, 'ship': ship.id})
+        _wait_plot(harness)
+
+        body:dict = mock_requests.calls[-1]['json']
+        assert body['cargo'] == 8
+        slef:list = json.loads(body['loadout'])
+        data:dict = slef[0]['data']
+        assert {k: data[k] for k in ('Ship', 'UnladenMass', 'CargoCapacity', 'FuelCapacity')} == \
+            {k: ship.loadout[k] for k in ('Ship', 'UnladenMass', 'CargoCapacity', 'FuelCapacity')}
+        assert [(m['Slot'], m['Item'], m.get('Engineering')) for m in data['Modules']] == \
+            [(m['Slot'], m['Item'], m.get('Engineering')) for m in ship.loadout['Modules']]
+        assert slef[0]['header']['appName'] == harness.plugin.plugin_title
+        route = harness.plugin.route
+        assert [r[route.colind('Refuel')] for r in route.route] == [False, True, False]
+        assert [r[route.colind('Fuel Left')] for r in route.route] == [32.0, 29.5, 27.0]
+
+    def test_edgis_loadout_leaves_out_ship_identity(self, harness:TestHarness) -> None:
+        """ EDGIS gets the fit its fuel check needs, not the ship's name, ident, values nor the modules' state. """
+        harness.play_sequence('loadout')
+        ship = harness.plugin.router.ship
+        _respond('post', 200, {'source': 'Sol', 'fuel': {'safe': True, 'tank_size': 32.0}, 'jumps': [
+            {'system': 'A', 'x': 1.0, 'y': 0.0, 'z': 0.0, 'type': 'regular', 'distance_jumped': 50.0, 'distance_left': 0.0,
+             'fuel_in_tank': 29.5, 'fuel_used': 2.5, 'must_refuel': False}]})
+
+        harness.plugin.router.plot_route('EDGIS', {'from': 'Sol', 'to': 'A', 'range': '50', 'supercharge': 4, 'cargo': 0, 'ship': ship.id})
+        _wait_plot(harness)
+
+        data:dict = json.loads(mock_requests.calls[-1]['json']['loadout'])[0]['data']
+        for k in ('ShipID', 'ShipName', 'ShipIdent', 'HullValue', 'ModulesValue', 'Rebuy', 'HullHealth', 'timestamp'):
+            assert k not in data
+        assert not any(k in m for m in data['Modules'] for k in ('Health', 'Value', 'AmmoInClip', 'AmmoInHopper', 'Priority'))
+
+    @pytest.mark.parametrize("fuel, message", [
+        ({'safe': False, 'stranded': True, 'stranded_at': 'HIP 69328', 'over_range': False},
+         "EDGIS: this ship would run out of fuel at HIP 69328 on this route. Fit a fuel scoop or carry less cargo"),
+        ({'safe': False, 'stranded': False, 'over_range': True, 'over_range_at': None},
+         "EDGIS: a jump is beyond this ship's range with its fuel and cargo"),
+        ({'safe': False, 'stranded': False, 'over_range': True, 'over_range_at': 0},
+         "EDGIS: a jump at HIP 69328 is beyond this ship's range with its fuel and cargo"),
+        ({'safe': True, 'stranded': False, 'over_range': False, 'has_scoop': False, 'refuels': 22},
+         "EDGIS: this route needs 22 refuels from stars, and this ship has no fuel scoop"),
+    ])
+    def test_edgis_unsafe_route_refused(self, harness:TestHarness, fuel:dict, message:str) -> None:
+        """ A route EDGIS says would strand the ship isn't shown: the plot fails with where and why. """
+        harness.play_sequence('loadout')
+        _respond('post', 200, {'source': 'Sol', 'straight_line_ly': 100.0, 'fuel': {'tank_size': 32.0, **fuel}, 'jumps': [
+            {'system': 'HIP 69328', 'x': 1.0, 'y': 0.0, 'z': 0.0, 'type': 'regular', 'distance_jumped': 50.0, 'distance_left': 0.0,
+             'fuel_in_tank': 0.0, 'fuel_used': 2.5, 'must_refuel': False}]})
+
+        harness.plugin.router.plot_route('EDGIS', {'from': 'Sol', 'to': 'HIP 69328', 'range': '50', 'supercharge': 4, 'cargo': 0,
+                                                   'ship': harness.plugin.router.ship_id})
+        _wait_plot(harness)
+
+        assert harness.plugin.route.route == []
+        assert harness.plugin.ui.error_lbl['text'] == message
+
+    def test_edgis_error_shows_its_message(self, harness:TestHarness) -> None:
+        """ EDGIS's own message for a failed plot is the one shown. """
+        _respond('post', 404, {'detail': 'System not found: Nowhere'})
+        harness.plugin.router.plot_route('EDGIS', {'from': 'Sol', 'to': 'Nowhere', 'range': '50', 'supercharge': 4, 'cargo': 0, 'ship': ''})
+        _wait_plot(harness)
+
+        assert harness.plugin.ui.error_lbl['text'] == 'System not found: Nowhere'
+
+    def test_edgis_autocomplete_uses_its_search(self, harness:TestHarness) -> None:
+        """ EDGIS's system entries look names up in EDGIS's own database. """
+        plotter = harness.plugin.ui.plotters['EDGIS']
+        assert plotter.src_ac.func == plotter.dest_ac.func == harness.plugin.ui.query_edgis
+
+        _respond('get', 200, {'suggestions': ['Colonia', 'Colonia Hub']})
+        assert harness.plugin.ui.query_edgis('Colon') == ['Colonia', 'Colonia Hub']
+
+    def test_edgis_autocomplete_takes_objects(self, harness:TestHarness) -> None:
+        """ Suggestions given as objects with a name are read as well as plain names. """
+        _respond('get', 200, {'suggestions': [{'name': 'Colonia', 'id64': 3238296097059}, 'Colonia Hub', {'id64': 1}]})
+        assert harness.plugin.ui.query_edgis('Colon') == ['Colonia', 'Colonia Hub']
+
+    def test_edgis_plotter_calls_plot_route(self, harness:TestHarness) -> None:
+        """ The EDGIS plotter sends its fields, and the selected ship with its range and multiplier. """
+        harness.play_sequence('loadout')
+        ui = harness.plugin.ui
+        fr = ui.plot_frames['EDGIS']
+        fr.nametowidget("source_ac").set_text("Sol", False)
+        fr.nametowidget("dest_ac").set_text("Colonia", False)
+        _respond('post', 200, {'source': 'Sol', 'jumps': [{'system': 'Colonia', 'x': 0, 'y': 0, 'z': 0, 'type': 'boost',
+                                                           'distance_jumped': 300.0, 'distance_left': 0.0}]})
+
+        which, params = _plot(harness, ui.plotters['EDGIS'])
+        assert which == 'EDGIS'
+        ship = harness.plugin.router.ship
+        rng:str = f"{ship.get_range(harness.plugin.router.cargo):.2f}"
+        assert {k: params[k] for k in ('from', 'to', 'range', 'supercharge')} == \
+            {'from': 'Sol', 'to': 'Colonia', 'range': rng, 'supercharge': ship.supercharge_multiplier}
+        assert params['ship'] == harness.plugin.router.ship_id
+        assert params['fuel'] is True
+
+    def test_edgis_without_fuel_check_sends_no_loadout(self, harness:TestHarness) -> None:
+        """ With Check fuel unticked EDGIS gets no loadout, whichever ship is chosen. """
+        harness.play_sequence('loadout')
+        ui = harness.plugin.ui
+        fr = ui.plot_frames['EDGIS']
+        fr.nametowidget("source_ac").set_text("Sol", False)
+        fr.nametowidget("dest_ac").set_text("Colonia", False)
+        ui.plotters['EDGIS'].fuel_check.set(0)
+        _respond('post', 200, {'source': 'Sol', 'fuel': None, 'jumps': [{'system': 'Colonia', 'x': 0, 'y': 0, 'z': 0, 'type': 'boost',
+                                                                         'distance_jumped': 300.0, 'distance_left': 0.0}]})
+
+        which, params = _plot(harness, ui.plotters['EDGIS'])
+        _wait_plot(harness)
+
+        assert params['fuel'] is False and params['ship'] == harness.plugin.router.ship_id
+        assert 'loadout' not in mock_requests.calls[-1]['json']
+
     def test_plotter_success_creates_route_galaxy(self, harness:TestHarness) -> None:
         """Test that _plotter persists Galaxy params into route_params (not a stray galaxy_params attribute)."""
 
@@ -1296,6 +1936,7 @@ class TestPlotMethods:
 
         _respond('get', 200, {
             "result": [
+                {"name": "Colonia", "jumps": 1, "bodies": []},
                 {"name": "Eol Prou OC-K c9-5", "jumps": 1, "bodies": [
                     {"name": "Eol Prou OC-K c9-5 3", "subtype": "Ammonia world", "is_terraformable": False,
                      "distance_to_arrival": 337.9, "estimated_scan_value": 302571, "estimated_mapping_value": 1099340},
@@ -1310,7 +1951,7 @@ class TestPlotMethods:
         _wait_plot(harness)
 
         assert harness.plugin.route is not None
-        assert len(harness.plugin.route.route) == 1
+        assert len(harness.plugin.route.route) == 2
         assert harness.plugin.route.source() == 'Colonia'
         assert harness.plugin.router.route_params['Ammonia'] == params
 
@@ -1495,6 +2136,108 @@ class TestPlotMethods:
         harness.plugin.router.plot_route('Neutron', {'from': 'Start', 'to': 'End', 'max_time': 1})
         _wait_plot(harness)
 
+    def test_plotter_html_error_ends_plot(self, harness:TestHarness) -> None:
+        """ An error page that isn't JSON still ends the plot: the spinner goes and the status code shows. """
+        ui = harness.plugin.ui
+        ui._show_busy_gui(True)
+        mock_requests.queue_response('post', mock_requests.MockResponse(status_code=500, content='<html>502 Bad Gateway</html>'))
+        harness.plugin.router.plot_route('Neutron', {'from': 'Start', 'to': 'End'})
+        _wait_plot(harness)
+        assert not ui.show_spinner
+        assert ui.error_lbl['text'] == '500'
+
+    @staticmethod
+    def _jumps(*names:str) -> dict:
+        return {"result": {"system_jumps": [{"system": n, "jumps": 1, "neutron_star": False} for n in names]}}
+
+    def test_spansh_job_waited_for_in_queue(self, harness:TestHarness, monkeypatch) -> None:
+        """ A job Spansh hasn't started after max_time polls is waited for, not reported as an error. """
+        monkeypatch.setattr(_router_module(harness), 'sleep', lambda s: None)
+        _respond('post', 202, {"job": "queued"})
+        for _ in range(5): _respond('get', 202, {"status": "queued"})
+        _respond('get', 200, self._jumps('Start', 'End'))
+        harness.plugin.router.plot_route('Neutron', {'from': 'Start', 'to': 'End', 'max_time': 1})
+        _wait_plot(harness)
+        assert harness.plugin.route.destination() == 'End'
+
+    def test_spansh_job_timeout(self, harness:TestHarness, monkeypatch) -> None:
+        """ A job that never ends is given up past max_time and the queue time, with an error saying so. """
+        clock = iter(range(0, 10**6, 100))
+        monkeypatch.setattr(_router_module(harness), 'sleep', lambda s: None)
+        monkeypatch.setattr(_router_module(harness), 'time', lambda: next(clock))
+        _respond('post', 202, {"job": "stuck"})
+        for _ in range(2): _respond('get', 202, {"status": "queued"})
+        harness.plugin.router.plot_route('Neutron', {'from': 'Start', 'to': 'End', 'max_time': 1})
+        _wait_plot(harness)
+        assert harness.plugin.ui.error_lbl['text'] == _router_module(harness).errs['plot_timeout']
+
+    def test_replaced_plot_keeps_new_route(self, harness:TestHarness, monkeypatch) -> None:
+        """ A plot cancelled while Spansh works on it, then replaced, neither overwrites the new route nor shows an error. """
+        router = harness.plugin.router
+        session = harness.plugin.session
+        get = session.get
+        entered, release = threading.Event(), threading.Event()
+        def slow_get(url:str, **kwargs):
+            if not url.endswith('/old'): return get(url, **kwargs)
+            entered.set()
+            release.wait(THREAD_TIMEOUT)
+            return mock_requests.MockResponse(status_code=200, json_data=self._jumps('Sol', 'Old'))
+        monkeypatch.setattr(session, 'get', slow_get)
+
+        _respond('post', 202, {"job": "old"})
+        router.plot_route('Neutron', {'from': 'Sol', 'to': 'Old'})
+        assert entered.wait(THREAD_TIMEOUT)
+        harness.plugin.ui.show_frame('Neutron') # the busy frame's Cancel
+
+        before:set = set(threading.enumerate())
+        _respond('post', 202, {"job": "new"})
+        _respond('get', 200, self._jumps('Sol', 'New'))
+        router.plot_route('Neutron', {'from': 'Sol', 'to': 'New'})
+        for t in set(threading.enumerate()) - before: harness.wait_for_thread(t, THREAD_TIMEOUT)
+        assert harness.plugin.route.destination() == 'New'
+
+        harness.plugin.ui.error_lbl['text'] = ''
+        release.set()
+        _wait_plot(harness)
+        assert harness.plugin.route.destination() == 'New'
+        assert harness.plugin.ui.error_lbl['text'] == ''
+
+    def test_replaced_edgis_plot_shows_no_error(self, harness:TestHarness, monkeypatch) -> None:
+        """ An EDGIS plot cancelled and replaced shows no error when it fails while the new one still waits on EDGIS. """
+        router = harness.plugin.router
+        session = harness.plugin.session
+        entered = {'Old': threading.Event(), 'New': threading.Event()}
+        release = {'Old': threading.Event(), 'New': threading.Event()}
+        answers = {'Old': mock_requests.MockResponse(status_code=404, json_data={'detail': 'System not found: Old'}),
+                   'New': mock_requests.MockResponse(status_code=200, json_data={'source': 'Sol', 'straight_line_ly': 50.0, 'jumps': [
+                       {'system': 'New', 'x': 1.0, 'y': 0.0, 'z': 0.0, 'type': 'regular', 'distance_jumped': 50.0, 'distance_left': 0.0}]})}
+        def slow_post(url:str, **kwargs):
+            to:str = (kwargs.get('json') or {}).get('to', '')
+            entered[to].set()
+            release[to].wait(THREAD_TIMEOUT)
+            return answers[to]
+        monkeypatch.setattr(session, 'post', slow_post)
+
+        def plot(to:str) -> set:
+            before:set = set(threading.enumerate())
+            router.plot_route('EDGIS', {'from': 'Sol', 'to': to, 'range': '50', 'supercharge': 4, 'cargo': 0, 'ship': ''})
+            assert entered[to].wait(THREAD_TIMEOUT)
+            return set(threading.enumerate()) - before
+
+        old:set = plot('Old')
+        harness.plugin.ui.show_frame('EDGIS') # the busy frame's Cancel
+        new:set = plot('New')
+
+        harness.plugin.ui.error_lbl['text'] = ''
+        release['Old'].set()
+        for t in old: harness.wait_for_thread(t, THREAD_TIMEOUT)
+        assert harness.plugin.ui.error_lbl['text'] == ''
+
+        release['New'].set()
+        for t in new: harness.wait_for_thread(t, THREAD_TIMEOUT)
+        assert harness.plugin.route.destination() == 'New'
+        assert harness.plugin.ui.error_lbl['text'] == ''
+
     def test_neutron_plotter_calls_plot_route(self, harness:TestHarness) -> None:
         """Regression: NeutronPlotter.plot() must actually invoke Context.router.plot_route()."""
         ui = harness.plugin.ui
@@ -1502,13 +2245,12 @@ class TestPlotMethods:
 
         neutron_fr.nametowidget("source_ac").set_text("Sol", False)
         neutron_fr.nametowidget("dest_ac").set_text("Colonia", False)
-        neutron_fr.nametowidget("range_entry").set_text("50", False)
 
         which, params = _plot(harness, ui.plotters['Neutron'])
         assert which == 'Neutron'
         assert params['from'] == 'Sol'
         assert params['to'] == 'Colonia'
-        assert params['range'] == '50'
+        assert params['range'] == ui.plotters['Neutron']._ship_range()[0]
         assert params['via'] == []
 
     def test_neutron_plotter_via_hops(self, harness:TestHarness) -> None:
@@ -1519,7 +2261,6 @@ class TestPlotMethods:
 
         neutron_fr.nametowidget("source_ac").set_text("Sol", False)
         neutron_fr.nametowidget("dest_ac").set_text("Colonia", False)
-        neutron_fr.nametowidget("range_entry").set_text("50", False)
 
         assert len(plotter.hop_rows) == 0
         plotter._add_hop_row(-1)
@@ -1549,7 +2290,6 @@ class TestPlotMethods:
 
         rtor_fr.nametowidget("source_ac").set_text("Colonia", False)
         rtor_fr.nametowidget("dest_ac").set_text("", False)  # blank destination -> circular tour
-        rtor_fr.nametowidget("range_entry").set_text("50", False)
         rtor_fr.nametowidget("radius_entry").set_text("40", False)
         rtor_fr.nametowidget("max_results_entry").set_text("20", False)
 
@@ -1567,7 +2307,6 @@ class TestPlotMethods:
         rtor_fr = ui.plot_frames['RtoR']
 
         rtor_fr.nametowidget("source_ac").set_text("Colonia", False)
-        rtor_fr.nametowidget("range_entry").set_text("50", False)
         rtor_fr.nametowidget("radius_entry").set_text("40", False)
         rtor_fr.nametowidget("max_results_entry").set_text("20", False)
         rtor_fr.nametowidget("dest_ac").put_placeholder()  # force the placeholder-shown state
@@ -1590,7 +2329,6 @@ class TestPlotMethods:
 
         fr.nametowidget("source_ac").set_text("Colonia", False)
         fr.nametowidget("dest_ac").set_text("", False)
-        fr.nametowidget("range_entry").set_text("50", False)
         fr.nametowidget("radius_entry").set_text("40", False)
         fr.nametowidget("max_results_entry").set_text("20", False)
 
@@ -1608,7 +2346,6 @@ class TestPlotMethods:
 
         fr.nametowidget("source_ac").set_text("Colonia", False)
         fr.nametowidget("dest_ac").set_text("", False)
-        fr.nametowidget("range_entry").set_text("50", False)
         fr.nametowidget("radius_entry").set_text("30", False)
         fr.nametowidget("max_results_entry").set_text("10", False)
         fr.nametowidget("min_value_entry").set(5)  # 5 million credits
@@ -1673,7 +2410,6 @@ class TestPlotMethods:
 
         fr.nametowidget("source_ac").set_text("Sol", False)
         fr.nametowidget("dest_ac").set_text("", False)
-        fr.nametowidget("range_entry").set_text("50", False)
 
         plotter._add_hop_row(-1)
         plotter.hop_rows[0]['ac'].set_text("Deciat", False)
@@ -1685,7 +2421,7 @@ class TestPlotMethods:
         assert params['source'] == 'Sol'
         assert 'final_destination' not in params
         assert params['destination'] == ['Deciat', 'Colonia']
-        assert params['range'] == '50'
+        assert params['range'] == ui.plotters['Tourist']._ship_range()[0]
 
     def test_tourist_plotter_final_destination_set(self, harness:TestHarness) -> None:
         """A non-blank final destination should be validated and included."""
@@ -1695,7 +2431,6 @@ class TestPlotMethods:
 
         fr.nametowidget("source_ac").set_text("Sol", False)
         fr.nametowidget("dest_ac").set_text("Colonia", False)
-        fr.nametowidget("range_entry").set_text("50", False)
         plotter._add_hop_row(-1)
         plotter.hop_rows[0]['ac'].set_text("Deciat", False)
 
@@ -1710,7 +2445,6 @@ class TestPlotMethods:
 
         fr.nametowidget("source_ac").set_text("Sol", False)
         fr.nametowidget("dest_ac").set_text("Colonia", False)
-        fr.nametowidget("range_entry").set_text("50", False)
 
         _, params = _plot(harness, plotter)
         assert params['destination'] == 'Colonia'
@@ -1975,6 +2709,7 @@ class TestLocalRouting:
         for kind, idx in _synthetic_build(tmp_path).items(): idx.save(tmp_path / 'data' / kind)
         assert not harness.plugin.localdata.ready()  # data present, but the local router is still off
         harness.config.set(f"{harness.plugin.plugin_name}_local_router", True)
+        harness.plugin.prefs.hidden_routers = []
         assert harness.plugin.localdata.ready()
 
         # Opening the Local plotter loads the indexes in the background, ready for the first plot
@@ -2130,6 +2865,49 @@ class TestUIFunctions:
 
         assert ac.menu.entrycget(4, 'label') == 'Deciat'
 
+    def test_opening_plotters_prefills_current_system(self, harness:TestHarness) -> None:
+        """ Opening the plotters puts the current system in every source field; switching between them keeps a typed one. """
+        ui = harness.plugin.ui
+        harness.plugin.router.system = 'Apurui'
+        ui.show_frame('Neutron')
+        assert ui.get_item('Neutron', 'source_ac') == 'Apurui'
+        assert ui.get_item('Galaxy', 'source_ac') == 'Apurui'
+
+        ui.plot_frames['Neutron'].nametowidget('source_ac').set_text('Sol', False)
+        ui.show_frame('Galaxy')
+        assert ui.get_item('Galaxy', 'source_ac') == 'Sol'
+
+    def test_jump_moves_untouched_source(self, harness:TestHarness) -> None:
+        """ A jump moves a source field still on the previous system, but not one holding a system that was typed. """
+        ui = harness.plugin.ui
+        harness.fire_event({"timestamp": "2026-11-03T00:00:00Z", "event": "FSDJump", "StarSystem": "Apurui"})
+        ui.show_frame('Neutron')
+        assert ui.get_item('Neutron', 'source_ac') == 'Apurui'
+
+        harness.fire_event({"timestamp": "2026-11-03T00:01:00Z", "event": "FSDJump", "StarSystem": "Deciat"})
+        assert ui.get_item('Neutron', 'source_ac') == 'Deciat'
+
+        ui.plot_frames['Neutron'].nametowidget('source_ac').set_text('Sol', False)
+        harness.fire_event({"timestamp": "2026-11-03T00:02:00Z", "event": "FSDJump", "StarSystem": "Shinrarta Dezhra"})
+        assert ui.get_item('Neutron', 'source_ac') == 'Sol'
+
+    def test_fleet_carrier_source_starts_from_carrier(self, harness:TestHarness) -> None:
+        """ The fleet carrier plotter starts from the carrier: opening the plotters, switching to it or a jump keep it there. """
+        ui = harness.plugin.ui
+        harness.plugin.router.carrier_location = 'Deciat'
+        harness.fire_event({"timestamp": "2026-11-03T00:00:00Z", "event": "FSDJump", "StarSystem": "Apurui"})
+
+        ui.show_frame('Neutron')
+        assert ui.get_item('Neutron', 'source_ac') == 'Apurui'
+        assert ui.get_item('FleetCarrier', 'source_ac') == 'Deciat'
+
+        ui.show_frame('FleetCarrier')
+        assert ui.get_item('FleetCarrier', 'source_ac') == 'Deciat'
+
+        harness.fire_event({"timestamp": "2026-11-03T00:01:00Z", "event": "FSDJump", "StarSystem": "Sol"})
+        assert ui.get_item('FleetCarrier', 'source_ac') == 'Deciat'
+        assert ui.get_item('Neutron', 'source_ac') == 'Sol'
+
     def test_query_station_names(self, harness:TestHarness) -> None:
         """ Formats each typeahead result as "System / Station" for the combined input field. """
         ui = harness.plugin.ui
@@ -2156,8 +2934,7 @@ class TestUIFunctions:
         # Switch UI to this ship and verify fields update
         ui.switch_ship(ship)
         assert ui.plotters['Galaxy'].shipvar.get() == ship.name
-        assert ui.plotters['Neutron'].multiplier.get() == ship.supercharge_multiplier
-        assert ui.get_item('Neutron', 'range_entry') == str(ship.get_range(harness.plugin.router.cargo))
+        assert ui.plotters['Neutron'].shipvar.get() == ship.name
 
     def test_progress(self, harness:TestHarness):
         """ Test _progress() method"""
@@ -2199,9 +2976,8 @@ class TestUIFunctions:
         ui = harness.plugin.ui
         ui.update_cargo(12)
 
-        # Update cargo and verify cargo and range entries update
         assert ui.get_item('Galaxy', 'cargo_entry') == '12'
-        assert ui.get_item('Neutron', 'range_entry') == str(harness.plugin.router.ship.get_range(12))
+        assert ui.get_item('Neutron', 'cargo_entry') == '12'
 
     def test_show_notice_displays_pending_notice(self, harness:TestHarness) -> None:
         ui = harness.plugin.ui

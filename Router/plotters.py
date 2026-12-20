@@ -8,21 +8,22 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 import re
 import tkinter as tk
+from theme import theme # type: ignore
 
 from .utils import th
 from .utils.debug import Debug, catch_exceptions
 
 from .constants import (lbls, btns, tts, errs, SPANSH_ENGINEER_ROUTE, SPANSH_ROUTE, SPANSH_GALAXY_ROUTE, SPANSH_RICHES_ROUTE,
                         SPANSH_EXOBIOLOGY_ROUTE, SPANSH_TRADE_ROUTE, SPANSH_TOURIST_ROUTE, SPANSH_FLEETCARRIER_ROUTE, SPANSH_SYSTEMS,
-                        INDY_ROUTE, LOCAL_ROUTE, FLEET_CARRIER_STATS)
+                        INDY_ROUTE, EDGIS_ROUTE, LOCAL_ROUTE, FLEET_CARRIER_STATS)
 from .context import Context
 from .route import Route
 from .ship import Ship
 from .engineering import Catalogue, PlanWindow, short_mats
 from threading import Thread
 
-WIDTH3:int = 9
-WIDTH2:int = 14
+WIDTH3:int = 7
+WIDTH2:int = 17
 @dataclass
 class PlotterSpec:
     """ Everything that describes one route-plotting type. """
@@ -41,6 +42,9 @@ class PlotterSpec:
 class Plotter(ABC):
     """Base class for all route plotters."""
 
+    # Where this plotter's routes start, which fills in its source field: the commander's system, or the carrier's
+    starts_from:str = 'commander'
+
     def __init__(self, route_type:str) -> None:
         """ Initialize the plotter. """
         self.frame:th.Frame|None = None
@@ -48,6 +52,7 @@ class Plotter(ABC):
         self.dest_ac:th.Autocompleter|None = None
         self.route_type = route_type
         self.options:list = PLOTTER_SPECS[route_type].options
+        self.last_plotter:str = ''
 
         # Declared for subclasses that use the shared hop-list widget; each sets these in its
         # own create_frame() before calling _rebuild_hop_rows() (see _create_hop_row etc.)
@@ -118,11 +123,21 @@ class Plotter(ABC):
         """ Rebuild the system menus, which go stale as the current system and history change """
         if self.src_ac: self.src_ac.set_menu(self._sys_menu('src'))
         if self.dest_ac: self.dest_ac.set_menu(self._sys_menu('dest'))
+        for hop in self.hop_rows: self._set_hop_menu(hop['ac'])
+
+    def _set_hop_menu(self, ac:th.Autocompleter) -> None:
+        """ The destination menu's systems, filling this hop's own entry """
+        ac.set_menu({s: [Context.ui.set_entry, ac] for s in self._sys_menu('dest')})
+
+    def start(self) -> str:
+        """ Where a route of this plotter starts unless the commander types another source """
+        return Context.router.carrier_location if self.starts_from == 'carrier' else Context.router.system
 
     def _create_source(self, parent:th.Frame, row:int, col:int, add_cmd=None) -> None:
         """Create source system autocompleter widget."""
         self.src_ac = self._create_system_entry(parent, row, col, lbls["source_system"], tts["source_system"],
-                                                name="source_ac", menu=self._sys_menu('src'), initial=Context.router.src, add_cmd=add_cmd)
+                                                name="source_ac", menu=self._sys_menu('src'),
+                                                initial=self.start() or Context.router.src, add_cmd=add_cmd)
 
     def _create_dest(self, parent:th.Frame, row:int, col:int, placeholder:str = '') -> None:
         """Create destination system autocompleter widget."""
@@ -138,6 +153,7 @@ class Plotter(ABC):
         for i, item in enumerate(options):
             if params.get(item, False) == True:
                 lb.selection_set(i)
+
         lb.grid(row=row, column=col, rowspan=int(len(options) / 2)+1, padx=5, pady=5)
 
     def _create_range(self, parent:th.Frame, row:int, col:int, range_val:str = "32.0", width:int=9) -> th.Spinbox:
@@ -162,6 +178,34 @@ class Plotter(ABC):
             th.Tooltip(rb, tts[tt])
             rb.grid(row=row, column=col, columnspan=1 if col == 1 else 4, padx=5, pady=5)
 
+    def _create_ship(self, parent:th.Frame, tooltip:str = 'select_ship') -> th.Frame:
+        """ A ship dropdown and cargo entry, in a frame for the caller to place """
+        ship_fr:th.Frame = th.Frame(parent)
+        names:list = Context.router.shipnames()
+        ship:Ship|None = Context.router.menu_ship or Context.router.ship
+        self.shipvar:tk.StringVar = tk.StringVar(ship_fr, value=ship.name if ship else names[0] if names else '')
+        self.shipvar.trace_add("write", Context.ui.ship_selected)
+        self.shipdd:th.ComboBox = th.ComboBox(ship_fr, self.shipvar, values=names, width=WIDTH2)
+        th.Tooltip(self.shipdd, tts[tooltip])
+        self.shipdd.grid(row=0, column=0, padx=5, pady=5)
+
+        cargo_entry:th.Spinbox = th.Spinbox(ship_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2,
+                                            width=WIDTH3, justify=tk.CENTER, name="cargo_entry")
+        Context.ui.set_entry(cargo_entry, str(Context.router.cargo))
+        th.Tooltip(cargo_entry, tts["cargo"])
+        cargo_entry.grid(row=0, column=1, padx=5, pady=5)
+        return ship_fr
+
+    def _ship_range(self) -> tuple|None:
+        """ The chosen ship's range with its cargo, and its supercharge multiplier; None if there's no ship """
+        ship:Ship|None = Context.router.load_ship(self.shipvar.get()) if self.shipvar.get() else None
+        if not ship or not self.frame:
+            Context.ui.show_error(errs["no_ships"])
+            return None
+
+        cargo:str = self.frame.nametowidget("cargo_entry").get().strip()
+        return f"{ship.get_range(int(cargo) if cargo.isdigit() else 0):.2f}", ship.supercharge_multiplier
+
     # Shared hop-list widget: a caller-placed "+" beside the source field starts the list
     # (_add_hop_row(-1)); each row then gets its own "-"/"+" to remove itself or insert below.
 
@@ -177,7 +221,11 @@ class Plotter(ABC):
                                                           initial=value, pady=2,
                                                           remove_cmd=lambda: self._remove_hop_row(index),
                                                           add_cmd=lambda: self._add_hop_row(index))
+        self._set_hop_menu(ac)
         row_fr.grid(row=row, column=0, sticky=tk.W)
+
+        # Rows rebuilt after EDMC applied the theme are only registered, not coloured
+        theme.update(row_fr)
         return {'frame': row_fr, 'ac': ac}
 
     def _rebuild_hop_rows(self, values:list[str]) -> None:
@@ -221,8 +269,7 @@ class Plotter(ABC):
 
         th.Label(sfr, text=lbls['route'], justify=tk.LEFT).grid(row=0, column=0, padx=5, pady=5)
 
-        # Local only appears while the local router is enabled and its data is downloaded
-        types:list = [v for k, v in routers.items() if k != 'Local' or Context.localdata.ready()]
+        types:list = list(Context.ui.route_types().values())
         self.routedd:th.ComboBox = th.ComboBox(sfr, Context.ui.router, values=types, width=25)
         self.routedd.bind("<<ComboboxSelected>>", on_combo_change)
         th.Tooltip(self.routedd, tts["route_type"])
@@ -287,16 +334,19 @@ class NeutronPlotter(Plotter):
 
         # Range and efficiency
         col2_fr:th.Frame = th.Frame(plot_fr)
-        self._create_range(col2_fr, 0, 0, str(params.get('range', "32.0")), 13)
+        # Prototype: range and multiplier come from the ship dropdown
+        # self._create_range(col2_fr, 0, 0, str(params.get('range', "32.0")), 13)
 
+        col2_fr.grid_rowconfigure(0, weight=1)
         self.efficiency_slider:th.Scale = th.Scale(col2_fr, from_=0, to=100, resolution=5, orient=tk.HORIZONTAL)
         th.Tooltip(self.efficiency_slider, tts["efficiency"])
-        self.efficiency_slider.grid(row=1, column=0, padx=5, pady=5, sticky=tk.NW)
+        self.efficiency_slider.grid(row=1, column=0, padx=5, pady=5, sticky=tk.SW)
         self.efficiency_slider.set(params.get('efficiency', 60))
-        col2_fr.grid(row=row, column=4, sticky=tk.NW)
+        col2_fr.grid(row=row, column=4, rowspan=2, sticky=tk.NSEW)
 
         row += 1
-        self._create_multiplier(plot_fr, row, params.get('supercharge_multiplier', 4))
+        # self._create_multiplier(plot_fr, row, params.get('supercharge_multiplier', 4))
+        self._create_ship(plot_fr).grid(row=row, column=0, columnspan=5, sticky=tk.W)
 
         # Buttons
         row += 1; col = 0
@@ -333,15 +383,18 @@ class NeutronPlotter(Plotter):
         params['from'] = src_ac.get().strip()
         params['to'] = dest_ac.get().strip()
         params['efficiency'] = int(self.efficiency_slider.get())
-        params['supercharge_multiplier'] = self.multiplier.get()
-        range_entry = self.frame.nametowidget("range_entry")
-        params['range'] = range_entry.var.get()
+        # params['supercharge_multiplier'] = self.multiplier.get()
+        # range_entry = self.frame.nametowidget("range_entry")
+        # params['range'] = range_entry.var.get()
 
-        if not re.match(r"^\d+(\.\d+)?$", params['range']):
-            Debug.logger.info(f"Invalid range entry {params['range']}")
-            Context.ui.show_frame('Neutron')
-            range_entry.set_error_style()
-            return
+        # if not re.match(r"^\d+(\.\d+)?$", params['range']):
+        #     Debug.logger.info(f"Invalid range entry {params['range']}")
+        #     Context.ui.show_frame('Neutron')
+        #     range_entry.set_error_style()
+        #     return
+        ship:tuple|None = self._ship_range()
+        if not ship: return
+        params['range'], params['supercharge_multiplier'] = ship
 
         # No pre-validation per via system -- Spansh errors on a bad name regardless.
         params['via'] = [v for hop in self.hop_rows if (v := self._row_value(hop['ac'])) != '']
@@ -371,7 +424,7 @@ class IndyPlotter(Plotter):
 
         col2_fr:th.Frame = th.Frame(plot_fr)
 
-        self._create_range(col2_fr, 0, 0, str(params.get('laden', "32.0")), 13)
+        # self._create_range(col2_fr, 0, 0, str(params.get('laden', "32.0")), 13)
 
         self.boosts:dict = {k: tk.IntVar(value=params.get(k, d)) for k, d in (('neutron', 1), ('wd', 0))}
         for i, (k, lbl) in enumerate((('neutron', 'neutron_boost'), ('wd', 'wd_boost')), 1):
@@ -381,7 +434,8 @@ class IndyPlotter(Plotter):
         col2_fr.grid(row=row, column=4, sticky=tk.NW)
 
         row += 1
-        self._create_multiplier(plot_fr, row, 6 if params.get('caspian') else 4)
+        # self._create_multiplier(plot_fr, row, 6 if params.get('caspian') else 4)
+        self._create_ship(plot_fr).grid(row=row, column=0, columnspan=5, sticky=tk.W)
 
         row += 1
         self._create_buttons(plot_fr, row, col)
@@ -394,18 +448,86 @@ class IndyPlotter(Plotter):
         if not self.frame: return
 
         Context.ui.hide_error()
-        range_entry = self.frame.nametowidget("range_entry")
+        # range_entry = self.frame.nametowidget("range_entry")
+        # params:dict = {'start': self.frame.nametowidget("source_ac").get().strip(),
+        #                'dest': self.frame.nametowidget("dest_ac").get().strip(),
+        #                'laden': range_entry.var.get(), **{k: v.get() for k, v in self.boosts.items()},
+        #                'caspian': int(self.multiplier.get() == 6)}
+
+        # if not re.match(r"^\d+(\.\d+)?$", params['laden']):
+        #     Debug.logger.info(f"Invalid range entry {params['laden']}")
+        #     range_entry.set_error_style()
+        #     return
+        ship:tuple|None = self._ship_range()
+        if not ship: return
         params:dict = {'start': self.frame.nametowidget("source_ac").get().strip(),
                        'dest': self.frame.nametowidget("dest_ac").get().strip(),
-                       'laden': range_entry.var.get(), **{k: v.get() for k, v in self.boosts.items()},
-                       'caspian': int(self.multiplier.get() == 6)}
-
-        if not re.match(r"^\d+(\.\d+)?$", params['laden']):
-            Debug.logger.info(f"Invalid range entry {params['laden']}")
-            range_entry.set_error_style()
-            return
+                       'laden': ship[0], **{k: v.get() for k, v in self.boosts.items()}, 'caspian': int(ship[1] == 6)}
 
         Context.router.plot_route('Indy', params)
+        Context.ui._show_busy_gui(True)
+
+
+class EdgisPlotter(Plotter):
+    """Plotter for EDGIS (edgis.elitedangereuse.fr) neutron routes: every jump, with fuel checked against a ship's loadout."""
+
+    def create_frame(self, parent:th.Frame) -> th.Frame:
+        """Create the EDGIS plotter frame."""
+        plot_fr:th.Frame = th.Frame(parent, width=Context.ui.frwidth)
+        params:dict = Context.router.route_params.get('EDGIS', {})
+        ship:Ship|None = Context.router.ship
+        self._plot_switcher(plot_fr, 0, 0)
+
+        route_fr:th.Frame = th.Frame(plot_fr)
+        self._create_source(route_fr, 0, 0)
+        self._create_dest(route_fr, 1, 0)
+        for ac in (self.src_ac, self.dest_ac):
+            if ac: ac.func = Context.ui.query_edgis
+        route_fr.grid(row=1, column=0, columnspan=4, sticky=tk.W)
+
+        # col2_fr:th.Frame = th.Frame(plot_fr)
+        # rng:str = f"{ship.get_range(Context.router.cargo):.2f}" if ship else str(params.get('range', "32.0"))
+        # self._create_range(col2_fr, 0, 0, rng, 13)
+        # col2_fr.grid(row=1, column=4, sticky=tk.NW)
+
+        # self._create_multiplier(plot_fr, 2, ship.supercharge_multiplier if ship else params.get('supercharge', 4))
+
+        # The fuel check is optional: without it EDGIS plots the same route, only without fuel, and gets no loadout
+        ship_fr:th.Frame = self._create_ship(plot_fr, 'edgis_ship')
+
+        self.fuel_check:tk.IntVar = tk.IntVar(value=1 if params.get('fuel', True) else 0)
+        fuel_cb:th.Checkbutton = th.Checkbutton(ship_fr, text=lbls['edgis_fuel'], variable=self.fuel_check)
+        th.Tooltip(fuel_cb, tts['edgis_fuel'])
+        fuel_cb.grid(row=0, column=2, padx=5, pady=5, sticky=tk.W)
+        ship_fr.grid(row=3, column=0, columnspan=5, sticky=tk.W)
+
+        self._create_buttons(plot_fr, 4, 0)
+        self.frame = plot_fr
+        return plot_fr
+
+    @catch_exceptions
+    def plot(self) -> None:
+        """Perform EDGIS neutron route plotting."""
+        if not self.frame or not self.src_ac or not self.dest_ac: return
+
+        Context.ui.hide_error()
+        ship:tuple|None = self._ship_range()
+        if not ship: return
+        cargo:str = self.frame.nametowidget("cargo_entry").get().strip()
+        params:dict = {'from': self._row_value(self.src_ac), 'to': self._row_value(self.dest_ac),
+                       'range': ship[0], 'supercharge': ship[1],
+                       'cargo': int(cargo) if re.match(r"^\d+$", cargo) else 0,
+                       'ship': Context.router.shipid(self.shipvar.get()), 'fuel': bool(self.fuel_check.get())}
+
+        for ac, v in ((self.src_ac, params['from']), (self.dest_ac, params['to'])):
+            if not v: ac.set_error_style()
+        # if not re.match(r"^\d+(\.\d+)?$", params['range']):
+        #     Debug.logger.info(f"Invalid range entry {params['range']}")
+        #     range_entry.set_error_style()
+        #     return
+        if not params['from'] or not params['to']: return
+
+        Context.router.plot_route('EDGIS', params)
         Context.ui._show_busy_gui(True)
 
 
@@ -442,7 +564,7 @@ class LocalPlotter(Plotter):
         self.shipdd.grid(row=row, column=col, padx=5, pady=5)
         col += 1
 
-        cargo_entry:th.Spinbox = th.Spinbox(route_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2, width=WIDTH3-2,
+        cargo_entry:th.Spinbox = th.Spinbox(route_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2, width=WIDTH3,
                                             justify=tk.CENTER, name="cargo_entry")
         Context.ui.set_entry(cargo_entry, str(Context.router.cargo))
         cargo_entry.grid(row=row, column=col, padx=5, pady=5)
@@ -450,7 +572,7 @@ class LocalPlotter(Plotter):
         col += 1
 
         reserve:int = round(Context.router.route_params.get('Local', {}).get('reserve_size', 0), 0)
-        self.fuel_res:th.Spinbox = th.Spinbox(route_fr, lbls['fuel_reserve'], width=WIDTH3-2, from_=0, to=64, justify=tk.CENTER)
+        self.fuel_res:th.Spinbox = th.Spinbox(route_fr, lbls['fuel_reserve'], width=WIDTH3, from_=0, to=64, justify=tk.CENTER)
         if reserve != 0: Context.ui.set_entry(self.fuel_res, str(reserve))
         th.Tooltip(self.fuel_res, tts["fuel_reserve"])
         self.fuel_res.grid(row=row, column=5, padx=5, pady=5, sticky=tk.W)
@@ -528,7 +650,7 @@ class EngineerPlotter(Plotter):
         self.shipvar.trace_add("write", Context.ui.ship_selected)
         self.shipvar.trace_add("write", lambda *_: self.update_summary())
 
-        edit:th.Button = th.Button(route_fr, text=btns["edit_plan"], command=self.edit)
+        edit:th.Button = th.Button(route_fr, text=btns["edit_plan"], command=self.edit, width=WIDTH3)
         th.Tooltip(edit, tts["edit_plan"])
         edit.grid(row=1, column=1, padx=5, sticky=tk.W)
 
@@ -668,7 +790,7 @@ class GalaxyPlotter(Plotter):
         self.shipdd.grid(row=row, column=col, padx=5, pady=5)
 
         col += 1
-        cargo_entry:th.Spinbox = th.Spinbox(plot_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2, width=WIDTH3-2, justify=tk.CENTER, name="cargo_entry")
+        cargo_entry:th.Spinbox = th.Spinbox(plot_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2, width=WIDTH3, justify=tk.CENTER, name="cargo_entry")
         Context.ui.set_entry(cargo_entry, str(Context.router.cargo))
         cargo_entry.grid(row=row, column=col, padx=5, pady=5)
         th.Tooltip(cargo_entry, tts["cargo"])
@@ -684,7 +806,7 @@ class GalaxyPlotter(Plotter):
 
         col += 1
         #self.fuel_res:th.Placeholder = th.Placeholder(plot_fr, lbls['fuel_reserve'], width=WIDTH3, justify=tk.CENTER)
-        self.fuel_res:th.Spinbox = th.Spinbox(plot_fr, lbls['fuel_reserve'], width=WIDTH3-2, from_=0, to=64, justify=tk.CENTER)
+        self.fuel_res:th.Spinbox = th.Spinbox(plot_fr, lbls['fuel_reserve'], width=WIDTH3, from_=0, to=64, justify=tk.CENTER)
         if params.get('reserve_size', 0) != 0:
             Context.ui.set_entry(self.fuel_res, str(params.get('reserve_size')))
         th.Tooltip(self.fuel_res, tts["fuel_reserve"])
@@ -796,12 +918,12 @@ class RichesPlotter(Plotter):
         if spec.label == "Expressway to Exomastery" and spec.min_value_slider:
             min_value_slider:th.Scale = th.Scale(col2_fr, from_=0, to=20, resolution=1, orient=tk.HORIZONTAL, name="min_value_entry")
             th.Tooltip(min_value_slider, tts["min_species_value"])
-            min_value_slider.grid(row=r, column=0, padx=5, pady=5, sticky=tk.EW)
+            min_value_slider.grid(row=r, column=0, padx=5, pady=5)
             min_value_slider.set(int(params.get('min_value', spec.min_value or 0)) // 1_000_000)
         elif spec.label == "Road to Riches" and spec.min_value_slider:
             min_value_slider:th.Scale = th.Scale(col2_fr, from_=0, to=3_500_000, resolution=50_000, orient=tk.HORIZONTAL, name="min_value_entry")
             th.Tooltip(min_value_slider, tts["min_body_value"])
-            min_value_slider.grid(row=r, column=0, padx=5, pady=5, sticky=tk.EW)
+            min_value_slider.grid(row=r, column=0, padx=5, pady=5)
             min_value_slider.set(int(params.get('min_value', spec.min_value or 5000)))
         col2_fr.grid(row=row, column=4, columnspan=2, rowspan=3, sticky=tk.N)
 
@@ -809,18 +931,19 @@ class RichesPlotter(Plotter):
         row += 1; col = 0
         self._create_dest(plot_fr, row, col)
 
-        # Row 3: range and radius
+        # Row 3: ship
         row += 1; col = 0
-        range:th.Spinbox = self._create_range(plot_fr, row, col, str(params.get('range', "32.0")), 11)
-        range.grid(pady=5)
+        # range:th.Spinbox = self._create_range(plot_fr, row, col, str(params.get('range', "32.0")), 11)
+        # range.grid(pady=5)
+        self._create_ship(plot_fr).grid(row=row, column=col, columnspan=3, sticky=tk.W)
 
-        col += 1
+        row += 1; col = 2
         max_distance_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_distance'], from_=0, to=500_000, increment=100, width=WIDTH3, justify=tk.CENTER, name="max_distance_entry")
         Context.ui.set_entry(max_distance_entry, str(params.get('max_system_distance', 5_000)))
         th.Tooltip(max_distance_entry, tts["max_distance"])
         max_distance_entry.grid(row=row, column=col, padx=5, pady=5)
 
-        row += 1; col = 0
+        col = 0
         radius_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['radius'], width=WIDTH3, from_=1, to=99, justify=tk.CENTER,
                                              name="radius_entry")
         Context.ui.set_entry(radius_entry, str(params.get('radius', 25)))
@@ -862,13 +985,16 @@ class RichesPlotter(Plotter):
         to:str = self._row_value(dest_ac)
         if to != '':
             params['to'] = to
-        range_entry = self.frame.nametowidget("range_entry")
-        params['range'] = range_entry.var.get()
-        if not re.match(r"^\d+(\.\d+)?$", params['range']):
-            Debug.logger.info(f"Invalid range entry {params['range']}")
-            Context.ui.show_frame(self.route_type)
-            range_entry.set_error_style()
-            return
+        # range_entry = self.frame.nametowidget("range_entry")
+        # params['range'] = range_entry.var.get()
+        # if not re.match(r"^\d+(\.\d+)?$", params['range']):
+        #     Debug.logger.info(f"Invalid range entry {params['range']}")
+        #     Context.ui.show_frame(self.route_type)
+        #     range_entry.set_error_style()
+        #     return
+        ship:tuple|None = self._ship_range()
+        if not ship: return
+        params['range'] = ship[0]
 
         radius_entry = self.frame.nametowidget("radius_entry")
         params['radius'] = radius_entry.get().strip()
@@ -896,7 +1022,7 @@ class RichesPlotter(Plotter):
         spec = PLOTTER_SPECS[self.route_type]
         if spec.body_types:
             params['body_types'] = spec.body_types
-        if spec.min_value:
+        if spec.min_value_slider:
             min_value_slider = self.frame.nametowidget("min_value_entry")
             params['min_value'] = int(min_value_slider.get()) * (1_000_000 if spec.label == "Expressway to Exomastery" else 1)
         elif spec.min_value is not None:
@@ -934,7 +1060,7 @@ class TradePlotter(Plotter):
         # Row 2: starting capital and cargo capacity
         row += 1; col = 0
         #starting_capital_entry:th.Placeholder = th.Placeholder(plot_fr, lbls['starting_capital'], width=WIDTH3, justify=tk.CENTER, name="starting_capital_entry")
-        starting_capital_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['starting_capital'], from_=1000, to=10000000, increment=1000, width=WIDTH3-2, justify=tk.CENTER, name="starting_capital_entry")
+        starting_capital_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['starting_capital'], from_=1000, to=10000000, increment=1000, width=WIDTH3, justify=tk.CENTER, name="starting_capital_entry")
         Context.ui.set_entry(starting_capital_entry, str(params.get('starting_capital', 1000)))
         th.Tooltip(starting_capital_entry, tts["starting_capital"])
         starting_capital_entry.grid(row=row, column=col, padx=5, pady=5)
@@ -942,14 +1068,14 @@ class TradePlotter(Plotter):
         col += 1
         #max_cargo_entry:th.Placeholder = th.Placeholder(plot_fr, lbls['max_cargo'], width=WIDTH3, justify=tk.CENTER,
         # name="max_cargo_entry")
-        max_cargo_entry:th.Spinbox = th.Spinbox(plot_fr, placeholder=lbls['cargo'], from_=0, to=1500, increment=2, width=WIDTH3-2, justify=tk.CENTER, name="max_cargo_entry")
+        max_cargo_entry:th.Spinbox = th.Spinbox(plot_fr, placeholder=lbls['cargo_cap'], from_=0, to=1500, increment=2, width=WIDTH3, justify=tk.CENTER, name="max_cargo_entry")
         Context.ui.set_entry(max_cargo_entry, str(params.get('max_cargo', 7)))
         th.Tooltip(max_cargo_entry, tts["max_cargo"])
         max_cargo_entry.grid(row=row, column=col, padx=5, pady=5)
 
         col += 1
         #max_hops_entry:th.Placeholder = th.Placeholder(plot_fr, lbls['max_hops'], width=WIDTH3, justify=tk.CENTER, name="max_hops_entry")
-        max_hops_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_hops'], from_=1, to=100, width=WIDTH3-2, justify=tk.CENTER, name="max_hops_entry")
+        max_hops_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_hops'], from_=1, to=100, width=WIDTH3, justify=tk.CENTER, name="max_hops_entry")
         Context.ui.set_entry(max_hops_entry, str(params.get('max_hops', 5)))
         th.Tooltip(max_hops_entry, tts["max_hops"])
         max_hops_entry.grid(row=row, column=col, padx=5, pady=5)
@@ -958,7 +1084,7 @@ class TradePlotter(Plotter):
 
         row += 1; col = 0
         #max_hop_distance_entry:th.Placeholder = th.Placeholder(plot_fr, lbls['max_hop_distance'], width=WIDTH3, justify=tk.CENTER, name="max_hop_distance_entry")
-        max_hop_distance_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_hop_distance'], from_=5, to=120, width=WIDTH3-2, justify=tk.CENTER, name="max_hop_distance_entry")
+        max_hop_distance_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_hop_distance'], from_=5, to=120, width=WIDTH3, justify=tk.CENTER, name="max_hop_distance_entry")
         Context.ui.set_entry(max_hop_distance_entry, str(params.get('max_hop_distance', 50)))
         th.Tooltip(max_hop_distance_entry, tts["max_hop_distance"])
         max_hop_distance_entry.grid(row=row, column=col, padx=5, pady=5)
@@ -966,14 +1092,14 @@ class TradePlotter(Plotter):
         # Row 4: max distance to arrival and max market age
         col += 1
         #max_distance_entry:th.Placeholder = th.Placeholder(plot_fr, lbls['max_distance'], width=WIDTH3, justify=tk.CENTER, name="max_distance_entry")
-        max_distance_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_distance'], from_=0, to=500_000, increment=100, width=WIDTH3-2, justify=tk.CENTER, name="max_distance_entry")
+        max_distance_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_distance'], from_=0, to=500_000, increment=100, width=WIDTH3, justify=tk.CENTER, name="max_distance_entry")
         Context.ui.set_entry(max_distance_entry, str(params.get('max_system_distance', 5_000)))
         th.Tooltip(max_distance_entry, tts["max_distance"])
         max_distance_entry.grid(row=row, column=col, padx=5, pady=5)
 
         col += 1
         #max_price_age_entry:th.Placeholder = th.Placeholder(plot_fr, lbls['max_price_age'], width=WIDTH3, justify=tk.CENTER, name="max_price_age_entry")
-        max_price_age_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_price_age'], from_=0, to=720, width=WIDTH3-2, justify=tk.CENTER, name="max_price_age_entry")
+        max_price_age_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['max_price_age'], from_=0, to=720, width=WIDTH3, justify=tk.CENTER, name="max_price_age_entry")
         if params.get('max_price_age_days'):
             Context.ui.set_entry(max_price_age_entry, str(params.get('max_price_age_days')))
         th.Tooltip(max_price_age_entry, tts["max_price_age"])
@@ -1070,13 +1196,16 @@ class TouristPlotter(Plotter):
             # Range and loop -- Tourist only ever has this one option, so a checkbox beats a
             # single-item options listbox.
             col2_fr:th.Frame = th.Frame(plot_fr)
-            self._create_range(col2_fr, 0, 0, str(params.get('range', "32.0")), 13)
+            # self._create_range(col2_fr, 0, 0, str(params.get('range', "32.0")), 13)
 
             # self.loop_var:tk.IntVar = tk.IntVar(value=1 if params.get('loop', False) else 0)
             # loop_cb:th.Checkbutton = th.Checkbutton(col2_fr, text=lbls['loop'], variable=self.loop_var)
             # th.Tooltip(loop_cb, tts['loop'])
             # loop_cb.grid(row=1, column=0, padx=5, pady=5)
             col2_fr.grid(row=row, column=3, sticky=tk.NW)
+
+            row += 1
+            self._create_ship(plot_fr).grid(row=row, column=0, columnspan=4, sticky=tk.W)
 
             # Buttons
             row += 1; col = 0
@@ -1109,13 +1238,16 @@ class TouristPlotter(Plotter):
         if to != '':
             params['final_destination'] = to
 
-        range_entry = self.frame.nametowidget("range_entry")
-        params['range'] = range_entry.var.get()
-        if not re.match(r"^\d+(\.\d+)?$", params['range']):
-            Debug.logger.info(f"Invalid range entry {params['range']}")
-            Context.ui.show_frame('Tourist')
-            range_entry.set_error_style()
-            return
+        # range_entry = self.frame.nametowidget("range_entry")
+        # params['range'] = range_entry.var.get()
+        # if not re.match(r"^\d+(\.\d+)?$", params['range']):
+        #     Debug.logger.info(f"Invalid range entry {params['range']}")
+        #     Context.ui.show_frame('Tourist')
+        #     range_entry.set_error_style()
+        #     return
+        ship:tuple|None = self._ship_range()
+        if not ship: return
+        params['range'] = ship[0]
 
         # No pre-validation per destination -- Spansh errors on a bad name regardless.
         params['destination_names'] = [v for hop in self.hop_rows if (v := self._row_value(hop['ac'])) != '']
@@ -1129,6 +1261,8 @@ class TouristPlotter(Plotter):
 
 class FleetCarrierPlotter(Plotter):
     """Plotter for /api/fleetcarrier/route"""
+
+    starts_from:str = 'carrier'
 
     def create_frame(self, parent:th.Frame) -> th.Frame:
         """Create the fleet carrier plotter frame."""
@@ -1157,7 +1291,8 @@ class FleetCarrierPlotter(Plotter):
         col = 4
         capacity_used_entry:th.Spinbox = th.Spinbox(plot_fr, lbls['capacity_used'], from_=0, to=100000, increment=10, width=WIDTH3, justify=tk.CENTER, name="capacity_used_entry")
         Debug.logger.debug(f"Setting capacity_used_entry to {params.get('capacity_used')}")
-        Context.ui.set_entry(capacity_used_entry, str(params.get('capacity_used')))
+        if params.get('capacity_used'):
+            Context.ui.set_entry(capacity_used_entry, str(params.get('capacity_used')))
         th.Tooltip(capacity_used_entry, tts["capacity_used"])
         capacity_used_entry.grid(row=row, column=col, padx=5, pady=5, sticky=tk.NW)
 
@@ -1284,13 +1419,13 @@ class BoxelPlotter(Plotter):
         boxel_ac.grid(row=0, column=0, padx=5, pady=5)
 
         start_entry:th.Spinbox = th.Spinbox(fields_fr, placeholder=lbls['start_num'], from_=0, to=9999,
-                                             width=WIDTH3-2, justify=tk.CENTER, name="start_entry")
+                                             width=WIDTH3, justify=tk.CENTER, name="start_entry")
         start_entry.set_text(str(params.get('start', '')), False)
         th.Tooltip(start_entry, tts["start_num"])
         start_entry.grid(row=0, column=1, padx=5, pady=5)
 
         end_entry:th.Spinbox = th.Spinbox(fields_fr, placeholder=lbls['end_num'], from_=0, to=9999,
-                                           width=WIDTH3-2, justify=tk.CENTER, name="end_entry")
+                                           width=WIDTH3, justify=tk.CENTER, name="end_entry")
         end_entry.set_text(str(params.get('end', '')), False)
         th.Tooltip(end_entry, tts["end_num"])
         end_entry.grid(row=0, column=2, padx=5, pady=5)
@@ -1349,6 +1484,7 @@ class BoxelPlotter(Plotter):
         Context.route = Route(hdrs, rte)
         Context.route.offset = 0
         if not Context.route.fleetcarrier:
+            Context.route.offset = -1 # until we're found on the route the next waypoint is its first system
             Context.route.update_route(0, Context.router.system)
         Context.ui.show_frame('Route')
         Context.overlay.update_overlays()
@@ -1369,6 +1505,9 @@ PLOTTER_SPECS:dict = {
     ),
     'Indy': PlotterSpec(
         label='Indestinate\'s Plotter', plotter_class=IndyPlotter, url=INDY_ROUTE, src_key='start', dest_key='dest'
+    ),
+    'EDGIS': PlotterSpec(
+        label='EDGIS Neutron Plotter', plotter_class=EdgisPlotter, url=EDGIS_ROUTE
     ),
     'RtoR': PlotterSpec(
         label='Road to Riches', plotter_class=RichesPlotter, url=SPANSH_RICHES_ROUTE,
@@ -1395,20 +1534,19 @@ PLOTTER_SPECS:dict = {
     'Engineer': PlotterSpec(
         label='Engineer Plotter', plotter_class=EngineerPlotter, url=SPANSH_ENGINEER_ROUTE, src_key='source'
     ),
-
     'Boxel': PlotterSpec(
         label='Boxel Surveyor', plotter_class=BoxelPlotter, url=SPANSH_SYSTEMS, src_key='boxel'
     ),
-    # 'EarthLike': PlotterSpec(
-    #     label='Earth-like World Route', plotter_class=RichesPlotter, url=SPANSH_RICHES_ROUTE,
-    #     options=['avoid_thargoids', 'loop'], body_types=['Earth-like world'], min_value=1
-    # ),
-    # 'Ammonia': PlotterSpec(
-    #     label='Ammonia World Route', plotter_class=RichesPlotter, url=SPANSH_RICHES_ROUTE,
-    #     options=['avoid_thargoids', 'loop'], body_types=['Ammonia world'], min_value=1
-    # ),
-    # 'RockyMetal': PlotterSpec(
-    #     label='Rocky/HMC World Route', plotter_class=RichesPlotter, url=SPANSH_RICHES_ROUTE,
-    #     options=['avoid_thargoids', 'loop'], body_types=['Rocky body', 'High metal content world'], min_value=1
-    # )
+    'EarthLike': PlotterSpec(
+        label='Earth-like World Route', plotter_class=RichesPlotter, url=SPANSH_RICHES_ROUTE,
+        options=['avoid_thargoids', 'loop'], body_types=['Earth-like world'], min_value=1
+    ),
+    'Ammonia': PlotterSpec(
+        label='Ammonia World Route', plotter_class=RichesPlotter, url=SPANSH_RICHES_ROUTE,
+        options=['avoid_thargoids', 'loop'], body_types=['Ammonia world'], min_value=1
+    ),
+    'RockyMetal': PlotterSpec(
+        label='Rocky/HMC World Route', plotter_class=RichesPlotter, url=SPANSH_RICHES_ROUTE,
+        options=['avoid_thargoids', 'loop'], body_types=['Rocky body', 'High metal content world'], min_value=1
+    )
 }

@@ -12,7 +12,7 @@ from config import config # type: ignore
 from .utils.misc import singleton
 from .utils.debug import Debug, catch_exceptions
 
-from .constants import ROUTE_DIR, GH_PROJECT, cnf
+from .constants import ROUTE_DIR, GH_PROJECT, COPY_JUMP, COPY_GALMAP, cnf
 from .context import Context
 
 @dataclass
@@ -20,16 +20,16 @@ class Pref:
     pref_type:str
     name:str
     desc:str
-    var_type:type[tk.StringVar]|type[tk.BooleanVar]
-    entry_type:type[nb.EntryMenu]|type[nb.Checkbutton]
+    var_type:type[tk.StringVar]|type[tk.BooleanVar]|type[tk.IntVar]
+    entry_type:type[nb.EntryMenu]|type[nb.Checkbutton]|type[ttk.Combobox]|type[tk.Listbox]
     default:Optional[Any] = None
 
 PREFS = [
     Pref('dir', 'routes_directory', cnf['routes_directory'], tk.StringVar, nb.EntryMenu),
     Pref('bool', 'cooldown_popup', cnf['show_carrier_cooldown'], tk.BooleanVar, nb.Checkbutton),
-    Pref('bool', 'copy_on_jump', cnf['copy_on_jump'], tk.BooleanVar, nb.Checkbutton, default=True),
-    Pref('bool', 'copy_on_galmap', cnf['copy_on_galmap'], tk.BooleanVar, nb.Checkbutton, default=True),
-    Pref('bool', 'local_router', cnf['local_router'], tk.BooleanVar, nb.Checkbutton, default=False),
+    Pref('copy', 'copy_on', cnf['copy_on'], tk.IntVar, ttk.Combobox, default=COPY_JUMP | COPY_GALMAP),
+    Pref('routers', 'hidden_routers', cnf['hidden_routers'], tk.StringVar, tk.Listbox,
+         default=['Local', 'EarthLike', 'Ammonia', 'RockyMetal']),
     Pref('bool', 'install_prereleases', cnf['install_prereleases'], tk.BooleanVar, nb.Checkbutton, default=False),
     ]
 
@@ -37,6 +37,9 @@ PREFS = [
 class Prefs:
     def __init__(self) -> None:
         self.pref_vars:dict = {}
+        self.router_names:list = []
+        self.chosen:tuple = () # The routers selected in the settings' listbox, until they're saved
+        self.router_vars:dict = {}
         self._load_prefs()
 
     @catch_exceptions
@@ -90,6 +93,40 @@ class Prefs:
                     entry:nb.EntryMenu = nb.EntryMenu(prefsfr, textvariable=self.pref_vars[k.name], width=75)
                     entry.grid(row=row, column=col, padx=5, pady=5, sticky=tk.W)
                     entry.bind("<Button-1>", lambda e, en=entry, v=self.pref_vars[k.name]: select_folder(en, v))
+                case 'copy':
+                    # The choices are listed in bitmap order, so a choice's index is its value
+                    var:tk.IntVar = tk.IntVar(value=getattr(self, k.name))
+                    self.pref_vars[k.name] = var
+                    nb.Label(prefsfr, text=k.desc).grid(row=row, column=col, padx=10, pady=5, sticky=tk.W)
+                    col += 1
+                    cb:ttk.Combobox = ttk.Combobox(prefsfr, values=cnf['copy_choices'], state='readonly', width=25)
+                    cb.current(var.get())
+                    cb.bind('<<ComboboxSelected>>', lambda e, c=cb, v=var: v.set(c.current()))
+                    cb.grid(row=row, column=col, padx=5, pady=5, sticky=tk.W)
+                case 'routers':
+                    # height:int = 5
+                    nb.Label(prefsfr, text=k.desc).grid(row=row, column=col, padx=10, pady=5, sticky=tk.NW)
+                    col += 1
+                    # lbfr:nb.Frame = nb.Frame(prefsfr, height=height)
+                    # lbfr.grid(row=row, column=col, padx=10, pady=5, sticky=tk.NW)
+                    # lbfr.rowconfigure(0, weight=1); lbfr.columnconfigure(0, weight=1)
+                    # self.router_names = list(Context.router.route_types)
+                    # scrollbar:tk.Scrollbar = tk.Scrollbar(lbfr, orient=tk.VERTICAL)
+                    # lb:tk.Listbox = tk.Listbox(lbfr, selectmode=tk.MULTIPLE, exportselection=False, height=height, width=0, yscrollcommand=scrollbar.set)
+                    # scrollbar.config(command=lb.yview)
+                    # for i, n in enumerate(self.router_names):
+                    #     lb.insert(tk.END, Context.router.route_types[n])
+                    #     if n not in getattr(self, k.name): lb.selection_set(i)
+                    # lb.bind('<<ListboxSelect>>', lambda e, w=lb: setattr(self, 'chosen', w.curselection()))
+                    # lb.grid(row=0, column=0, sticky=tk.W)
+                    # scrollbar.grid(row=0, column=1, sticky=tk.NS)
+                    # self.chosen = ()
+                    self.router_vars = {n: tk.BooleanVar(value=n not in getattr(self, k.name)) for n in Context.router.route_types}
+                    cbfr:nb.Frame = nb.Frame(prefsfr)
+                    cbfr.grid(row=row, column=col, padx=5, pady=5, sticky=tk.NW)
+                    for i, (n, v) in enumerate(self.router_vars.items()):
+                        cb = nb.Checkbutton(cbfr, text=Context.router.route_types[n], variable=v)
+                        cb.grid(row=i // 3, column=i % 3, padx=5, sticky=tk.W)
 
             row += 1; col = 0
 
@@ -104,16 +141,22 @@ class Prefs:
         was:bool = bool(config.get_bool(f"{Context.plugin_name}_local_router"))
         for k in PREFS:
             var:tk.Variable|None = self.pref_vars.get(k.name)
-            config.set(f"{Context.plugin_name}_{k.name}", var.get() if var else getattr(self, k.name))
+            val = var.get() if var else getattr(self, k.name)
+            # Nothing selected would leave the Route menu empty, so that keeps the last choice
+            # if k.pref_type == 'routers' and self.chosen: val = [n for i, n in enumerate(self.router_names) if i not in self.chosen]
+            if k.pref_type == 'routers' and any(v.get() for v in self.router_vars.values()):
+                val = [n for n, v in self.router_vars.items() if not v.get()]
+            config.set(f"{Context.plugin_name}_{k.name}", val)
             setattr(self, k.name, config.get(f"{Context.plugin_name}_{k.name}"))
+        config.set(f"{Context.plugin_name}_local_router", 'Local' not in self.hidden_routers)
         Context.overlay.save_prefs()
+        Context.ui.refresh_route_types()
 
         # Turning the local router on fetches its data; turning it off frees the memory and offers to free the disk
         now:bool = bool(config.get_bool(f"{Context.plugin_name}_local_router"))
         if now and not was: Context.localdata.check_local_data()
         if was and not now:
             Context.router.local = None
-            Context.ui.refresh_route_types()
             size:int = Context.localdata.size()
             if size and messagebox.askyesno(cnf['options'], cnf['local_delete'].format(s=size / 1e9), parent=self.plugin_frame):
                 Context.localdata.delete()
@@ -126,6 +169,24 @@ class Prefs:
 
     def _load_prefs(self) -> None:
         """ Read frame data from the EDMC config. """
+        # Migration, remove later: copy_on_jump and copy_on_galmap became the copy_on bitmap
+        name:str = Context.plugin_name
+        jump, galmap = f"{name}_copy_on_jump", f"{name}_copy_on_galmap"
+        if config.get(f"{name}_copy_on") is None and (config.get(jump) is not None or config.get(galmap) is not None):
+            bits:int = COPY_JUMP if config.get_bool(jump, default=True) else 0
+            if config.get_bool(galmap, default=True): bits |= COPY_GALMAP
+            config.set(f"{name}_copy_on", bits)
+            config.delete(jump, suppress=True)
+            config.delete(galmap, suppress=True)
+
         for k in PREFS:
-            res = config.get(f"{Context.plugin_name}_{k.name}")
+            key:str = f"{Context.plugin_name}_{k.name}"
+            # An option never saved takes its default, as its checkbox in the settings shows it
+            res = config.get_bool(key, default=bool(k.default)) if k.pref_type == 'bool' else config.get(key)
+            if k.pref_type == 'copy': res = config.get_int(key, default=k.default)
+            if k.pref_type == 'routers': res = config.get_list(key, default=k.default)
             setattr(self, k.name, res)
+
+        # Migration, remove later: Safety Dancer had its own checkbox before it joined the routers listbox
+        if config.get(f"{name}_hidden_routers") is None and config.get_bool(f"{name}_local_router"):
+            self.hidden_routers = [r for r in self.hidden_routers if r != 'Local']

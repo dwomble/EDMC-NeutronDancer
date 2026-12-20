@@ -40,6 +40,12 @@ INDY_API:str = "https://neutron.indyhost.org/api"
 INDY_ROUTE:str = f"{INDY_API}/route"
 INDY_SEARCH:str = f"{INDY_API}/search"
 
+# EDGIS, the Elite Dangerous Galactic Information System: a neutron route in one request, no job to poll
+EDGIS_API:str = "https://edgis.elitedangereuse.fr"
+EDGIS_ROUTE:str = f"{EDGIS_API}/route"
+EDGIS_AUTOCOMPLETE:str = f"{EDGIS_API}/systems/autocomplete"
+EDGIS_TIMEOUT:int = 180  # Sol to Colonia takes 5 to 15 s to solve, the far side of the galaxy longer
+
 # Directory we store our save data in
 DATA_DIR = 'data'
 SHIP_DIR = 'ships'
@@ -157,7 +163,11 @@ MATERIALS:dict = {'Aberrant Shield Pattern Analysis': 'shieldpatternanalysis',
                   'Unusual Encrypted Files': 'encryptedfiles'}
 
 # Overlay progress display default
-PROGRESS_DEFAULT = "{st} refuel in {rj} jumps\n{jc} / {jt} jumps, {dc} / {dt} ly, {dr} ly remaining\n{jh} jumps/hr, {dh} ly/hr"
+PROGRESS_DEFAULT = "{st} refuel in {rj} jumps\n{jc} / {jt} jumps, {dc} / {dt} ly, {dr} ly remaining\n{jh} jumps/hr, {dh} ly/hr, ETA {et}"
+# Bits of the copy_on option: when the next system to jump to goes in the clipboard
+COPY_JUMP:int = 1
+COPY_GALMAP:int = 2
+
 class CarrierStates(Enum):
     Idle = auto()
     Jumping = auto()
@@ -194,6 +204,7 @@ lbls:dict = {
     "overcharge_supercharge": "Overcharge (x6)",
     "neutron_boost": "Neutron boosts",
     "wd_boost": "White dwarf boosts",
+    "edgis_fuel": "Check fuel",
     "clear_route_yesno": "Are you sure you want to clear the current route?",
     "route_complete": "End of the road!",
     "update_available": "Version {v} will be installed on exit. Click to cancel.",
@@ -209,6 +220,7 @@ lbls:dict = {
     "neutron_router": "Neutron Plotter",
     "galaxy_router": "Galaxy Plotter",
     "cargo": "Cargo",
+    "cargo_cap": "Cargo Capacity",
     "fuel_reserve": "Fuel Reserve",
     "radius": "Search Radius",
     "max_results": "Max Systems",
@@ -315,6 +327,8 @@ tts:dict = {
     "speed": "{j} jumps per hour, {d} Ly/hour",
     "releasenotes": "Release notes:\n{c}",
     "select_ship": "Select ship for which to plot route",
+    "edgis_ship": "Ship to plot for: its range, and its fuel when Check fuel is ticked",
+    "edgis_fuel": "Send EDGIS the ship's modules, fuel and cargo so it checks every jump's fuel and adds the scoop stops the route needs. Untick it to plot without fuel, sending no loadout",
     "galaxy_options": "Galaxy plotter options (see help page for details)",
     "cargo": "Tonnes of cargo carried",
     "calc_time": "How long to spend calculating route",
@@ -368,7 +382,7 @@ btns:dict = {
     "export_route": "Export for TCE",
     "clear_route": "Clear",
     "show_route": "Show",
-    "edit_plan": "Edit plan…",
+    "edit_plan": "Plan…",
     "save_plan": "Done",
     "export_route": "Export"
 }
@@ -379,6 +393,7 @@ errs:dict = {
     "required_version": "This plugin requires EDMC version 4.0 or later.",
     "invalid_range": "Invalid range",
     "no_response": "No response from server",
+    "plot_timeout": "The server is taking too long, please try again later.",
     "no_file": "No file selected",
     "no_route": "No current route",
     "empty_file": "File is empty or doesn't have a header row",
@@ -396,7 +411,10 @@ errs:dict = {
     "boxel_impossible": "Invalid mass code",
     "no_catalogue": "Couldn't get the engineering blueprints from Spansh",
     "no_plan": "Nothing to engineer: choose some blueprints in the plan first",
-    "no_engineers": "No unlocked engineers in that region"
+    "no_engineers": "No unlocked engineers in that region",
+    "edgis_stranded": "EDGIS: this ship would run out of fuel{at} on this route. Fit a fuel scoop or carry less cargo",
+    "edgis_over_range": "EDGIS: a jump{at} is beyond this ship's range with its fuel and cargo",
+    "edgis_no_scoop": "EDGIS: this route needs {n} refuels from stars, and this ship has no fuel scoop"
 }
 
 cnf:dict = {
@@ -413,10 +431,11 @@ cnf:dict = {
     "select": "Select",
     "show_carrier_cooldown": "Show Carrier Cooldown Popup",
     "routes_directory": "Default Route File Directory",
-    "copy_on_jump": "Copy next waypoint system to clipboard after an FSD jump",
-    "copy_on_galmap": "Copy next waypoint system to clipboard after opening galaxy map",
+    "copy_on": "Copy next waypoint system to clipboard",
+    "copy_choices": ["Never", "After an FSD jump", "On opening the galaxy map", "Both"],
     "install_prereleases": "Install pre-release versions of Neutron Dancer",
-    "local_router": "Enable Neutron Dancer, the local router (downloads about 1.1 GB of data)",
+    "local_router": "Safety Dancer, the local router (downloads about 1.1 GB of data)",
+    "hidden_routers": "Routers offered in the Route menu",
     "local_delete": "Delete the local route data ({s:.1f} GB)?"
 }
 

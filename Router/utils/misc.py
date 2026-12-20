@@ -1,5 +1,6 @@
 import subprocess
 import os
+import json
 import sys
 import shutil
 import re
@@ -40,6 +41,12 @@ def get_by_path(dic:dict[str, Any], keys:list[str], default:Any = None) -> Any:
         return reduce(operator.getitem, keys, dic) or default
     except (KeyError, IndexError, TypeError):
         return default
+
+def save_json(file:str|os.PathLike, data:Any, **kwargs) -> None:
+    """ Write data as JSON, leaving the previous file whole if it can't be serialised """
+    text:str = json.dumps(data, **kwargs)
+    with open(file, 'w', encoding='utf-8') as f:
+        f.write(text)
 
 @catch_exceptions
 def copy_to_clipboard(parent:tk.Widget|None, text:str = '') -> None:
@@ -106,6 +113,7 @@ def hfplus(val:int|float|str|bool|tuple, type:str|None = None) -> str:
             tuple can contain up to 4 elements: (value, type, default, units)
             'int' and 'float' force types, 'num' will decide based on the value
             'fixed' will return the value modified
+            'duration' shows seconds as 45m or 2h 15m
         Returns:
             str: The human-readable friendly/readable result
     """
@@ -152,6 +160,11 @@ def hfplus(val:int|float|str|bool|tuple, type:str|None = None) -> str:
                 if floor(mins) > 1: tmp.append(f" {int(mins)} minutes")
                 elif mins > 0: tmp.append(f" 1 minute")
             ret = ' '.join(tmp)
+
+        case 'duration': # Hours carry on past a day so the length stays readable at a glance
+            m:int = round(float(value) / 60)
+            if m == 0: return default
+            ret = f"{m // 60}h {m % 60}m" if m >= 60 else f"{m}m"
 
         case 'num' | 'float' | 'int': # Above 10k we shorten; below, locale-grouped digits
             if float(value) > 10000:

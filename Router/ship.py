@@ -1,3 +1,5 @@
+import json
+
 from .utils.debug import Debug
 from .utils.misc import get_by_path
 from .context import Context
@@ -93,6 +95,8 @@ class Ship:
             gfb:dict = [f for f in Context.modules if f['symbol'].lower() == gfbs[0].lower()][0]
             self.range_boost = gfb.get('jumpboost', 0.0) # range boost from guardian FSD booster
 
+        self.cargo_capacity:int = get_by_path(entry, ['CargoCapacity'], 0)  # cargo capacity
+
         # Base range calculation
         self.range:float = self.get_range()
 
@@ -124,10 +128,22 @@ class Ship:
         return used if used <= fuel else float('inf')
 
 
+    def fit(self) -> tuple:
+        """
+        What a refit changes: the modules with their engineering, the range, multiplier, tank and mass worked out from
+        them, and the name, which the ship list shows. Health, ammunition and the like change without a refit.
+        """
+        modules:list = sorted((m.get('Slot', ''), str(m.get('Item', '')).lower(), json.dumps(m.get('Engineering', {}), sort_keys=True))
+                              for m in self.loadout.get('Modules', []))
+        return (self.name, tuple(modules), self.range, self.supercharge_multiplier, self.tank_size, self.internal_tank_size,
+                self.base_mass)
+
+
     @property
     def fuel_full(self) -> bool:
         """ Whether the main tanks, including any additional fuel tanks, are full """
-        return self.fuel is not None and self.fuel >= self.tank_size
+        # Refilling the reservoir draws the main tanks down by up to its size straight after refuelling
+        return self.fuel is not None and self.fuel >= self.tank_size - self.internal_tank_size
 
 
     def __repr__(self) -> str:

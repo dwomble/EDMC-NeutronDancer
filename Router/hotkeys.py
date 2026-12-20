@@ -1,5 +1,5 @@
 from .utils.debug import Debug, catch_exceptions
-from .utils.misc import singleton, copy_to_clipboard
+from .utils.misc import singleton
 from .context import Context
 
 try:
@@ -25,15 +25,16 @@ class Hotkeys:
                             )):
                 Debug.logger.debug(f"Error registering {cmd} hotkey")
 
+    # Like the chat commands: moving puts the new waypoint in the clipboard, and copy puts the system to jump to there
     @staticmethod
     def next(*, payload=None, source="hotkey", hotkey=None) -> None:
         if Context.route.route == []: return
-        Context.router.update_route(1)
+        Context.router.update_route(1, copy=True)
     @staticmethod
     def previous(*, payload=None, source="hotkey", hotkey=None) -> None:
         if Context.route.route == []: return
-        Context.router.update_route(-1)
+        Context.router.update_route(-1, copy=True)
     @staticmethod
     def copy(*, payload=None, source="hotkey", hotkey=None) -> None:
         if Context.route.route == []: return
-        copy_to_clipboard(Context.ui.parent, Context.route.next_stop())
+        Context.router.copy_next()

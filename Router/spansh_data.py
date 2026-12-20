@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 from .utils.debug import Debug
-from .utils.misc import singleton
+from .utils.misc import singleton, save_json
 from .constants import DATA_DIR, SPANSH_SYSTEM, SPANSH_TIMEOUT
 from .context import Context
 
@@ -52,8 +52,7 @@ class SpanshData:
         file:Path = self._cache_file()
         try:
             file.parent.mkdir(parents=True, exist_ok=True)
-            with open(file, 'w') as f:
-                json.dump(self.cache, f)
+            save_json(file, self.cache)
         except Exception as e:
             Debug.logger.error("Failed to save Spansh star cache", exc_info=e)
 

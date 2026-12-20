@@ -76,6 +76,7 @@ class UI():
         self.router.set('Galaxy Plotter')  # Set default value
 
         self.last_displayed:str = Context.router.last_plot
+        self.syncing:bool = False # Set while ship_selected copies the chosen ship to the other dropdowns
 
         self.progbar:th.Progressbar # Overall progress bar
 
@@ -496,36 +497,25 @@ class UI():
                 self._update_item("all", "dest_ac", param)
             case 'boxel':
                 self._update_item("all", "boxel_ac", param)
-            case _:
-                # Ship selection
-                galaxy_plotter = self.plotters.get('Galaxy')
-                if not galaxy_plotter or not hasattr(galaxy_plotter, 'shipvar'):
-                    return
-
-                param = galaxy_plotter.shipvar.get() if param == "None" else param
-                ship:Ship|None = Context.router.load_ship(param)
-                if not ship:
-                    return
-
-                self._update_item("all", "shipvar", ship.name)
-                cargo:int = Context.router.cargo if ship.id == Context.router.ship_id else 0
-                self._update_item("all", "cargo_entry", str(cargo))
-                self._update_item("all", "range_entry", str(ship.get_range(cargo)))
-                self._update_item("all", "cargo_cap", str(ship.cargo_capacity))
-
-                for p in self.plotters.values():
-                    if hasattr(p, 'multiplier'): p.multiplier.set(ship.supercharge_multiplier)
-                Context.router.menu_ship = ship
 
     @catch_exceptions
     def ship_selected(self, *args) -> None:
-        """ Sync every ship dropdown to the one that changed, then update cargo and range """
+        """ Sync every ship dropdown to the one that changed, then update the cargo and selected ship """
+        if self.syncing: return
 
         # Tk can fire the trace from inside a proc, where an unqualified name means a local variable
         ship_name:str = self.parent.tk.globalgetvar(args[0]) if self.parent and len(args) else ''
+        self.syncing = True
         for p in self.plotters.values():
             if hasattr(p, 'shipvar') and p.shipvar.get() != ship_name: p.shipvar.set(ship_name)
-        self.menu_callback('ship', ship_name)
+        self.syncing = False
+
+        ship:Ship|None = Context.router.load_ship(ship_name)
+        if not ship: return
+
+        cargo:int = Context.router.cargo if ship.id == Context.router.ship_id else 0
+        self._update_item("all", "cargo_entry", str(cargo))
+        Context.router.menu_ship = ship
 
         current:str|None = next((key for key, val in self.plot_frames.items() if val == self.sub_fr), None)
         self.hide_error()

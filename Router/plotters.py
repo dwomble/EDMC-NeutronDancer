@@ -157,27 +157,27 @@ class Plotter(ABC):
 
         lb.grid(row=row, column=col, rowspan=int(len(options) / 2)+1, padx=5, pady=5)
 
-    def _create_range(self, parent:th.Frame, row:int, col:int, range_val:str = "32.0", width:int=9) -> th.Spinbox:
-        """Create range entry widget."""
-        range_entry:th.Spinbox = th.Spinbox(parent, placeholder=lbls['range'], from_=5.0, to=120.0, increment=5.0,
-                                            width=width-2, menu=Context.ui._ship_dict(), justify=tk.CENTER, name="range_entry")
-        range_entry.set_text(str(range_val), False)
-        range_entry.grid(row=row, column=col, padx=5, pady=(15,5), sticky=tk.W)
+    # def _create_range(self, parent:th.Frame, row:int, col:int, range_val:str = "32.0", width:int=9) -> th.Spinbox:
+    #     """Create range entry widget."""
+    #     range_entry:th.Spinbox = th.Spinbox(parent, placeholder=lbls['range'], from_=5.0, to=120.0, increment=5.0,
+    #                                         width=width-2, menu=Context.ui._ship_dict(), justify=tk.CENTER, name="range_entry")
+    #     range_entry.set_text(str(range_val), False)
+    #     range_entry.grid(row=row, column=col, padx=5, pady=(15,5), sticky=tk.W)
 
-        th.Tooltip(range_entry, tts["range"])
-        return range_entry
+    #     th.Tooltip(range_entry, tts["range"])
+    #     return range_entry
 
-    def _create_multiplier(self, parent:th.Frame, row:int, value:int) -> None:
-        """ Supercharge multiplier radio buttons """
-        self.multiplier:tk.IntVar = tk.IntVar(value=value)
-        th.Label(parent, text=lbls["supercharge_label"]).grid(row=row, column=0, padx=5, pady=5)
+    # def _create_multiplier(self, parent:th.Frame, row:int, value:int) -> None:
+    #     """ Supercharge multiplier radio buttons """
+    #     self.multiplier:tk.IntVar = tk.IntVar(value=value)
+    #     th.Label(parent, text=lbls["supercharge_label"]).grid(row=row, column=0, padx=5, pady=5)
 
-        for col, (v, lbl, tt) in enumerate(((4, 'standard_supercharge', 'standard_multiplier'),
-                                            (6, 'overcharge_supercharge', 'overcharge_multiplier')), 1):
-            rb:th.Radiobutton = th.Radiobutton(parent, text=lbls[lbl], variable=self.multiplier, value=v)
-            rb.bind('<Button-3>', lambda e: Context.ui.show_menu(e, self.route_type))
-            th.Tooltip(rb, tts[tt])
-            rb.grid(row=row, column=col, columnspan=1 if col == 1 else 4, padx=5, pady=5)
+    #     for col, (v, lbl, tt) in enumerate(((4, 'standard_supercharge', 'standard_multiplier'),
+    #                                         (6, 'overcharge_supercharge', 'overcharge_multiplier')), 1):
+    #         rb:th.Radiobutton = th.Radiobutton(parent, text=lbls[lbl], variable=self.multiplier, value=v)
+    #         rb.bind('<Button-3>', lambda e: Context.ui.show_menu(e, self.route_type))
+    #         th.Tooltip(rb, tts[tt])
+    #         rb.grid(row=row, column=col, columnspan=1 if col == 1 else 4, padx=5, pady=5)
 
     def _create_ship(self, parent:th.Frame, tooltip:str = 'select_ship') -> th.Frame:
         """ A ship dropdown and cargo entry, in a frame for the caller to place """
@@ -1508,7 +1508,7 @@ PLOTTER_SPECS:dict = {
         label='Indestinate\'s Plotter', plotter_class=IndyPlotter, url=INDY_ROUTE, neutron=True, src_key='start', dest_key='dest'
     ),
     'EDGIS': PlotterSpec(
-        label='EDGIS Neutron Plotter', plotter_class=EdgisPlotter, url=EDGIS_ROUTE, neutron=True, src_key='start', dest_key='dest'
+        label='EDGIS Neutron Plotter', plotter_class=EdgisPlotter, url=EDGIS_ROUTE, neutron=True
     ),
     'RtoR': PlotterSpec(
         label='Road to Riches', plotter_class=RichesPlotter, url=SPANSH_RICHES_ROUTE,

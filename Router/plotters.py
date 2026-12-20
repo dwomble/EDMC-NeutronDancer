@@ -204,9 +204,7 @@ class Plotter(ABC):
             Context.ui.show_error(errs["no_ships"])
             return None
 
-        if neutron and not ship.has_scoop:
-            Context.ui.show_error(errs['no_scoop'])
-            return
+        if neutron and not ship.has_scoop: Context.ui.show_error(errs['no_scoop'])
 
         cargo:str = self.frame.nametowidget("cargo_entry").get().strip()
         return f"{ship.get_range(int(cargo) if cargo.isdigit() else 0):.2f}", ship.supercharge_multiplier
@@ -608,7 +606,6 @@ class LocalPlotter(Plotter):
         if not ship.has_scoop:
             Context.ui.show_frame('Local')
             Context.ui.show_error(errs['no_scoop'])
-            return
 
         cargo:str = self.frame.nametowidget("cargo_entry").get().strip()
         reserve:str = self.fuel_res.get().strip()
@@ -847,7 +844,6 @@ class GalaxyPlotter(Plotter):
         if not ship.has_scoop:
             Context.ui.show_frame('Galaxy')
             Context.ui.show_error(errs['no_scoop'])
-            return
 
         options = gal_fr.nametowidget("options")
 

@@ -2253,6 +2253,23 @@ class TestPlotMethods:
         assert params['range'] == ui.plotters['Neutron']._ship_range()[0]
         assert params['via'] == []
 
+    def test_no_scoop_still_plots(self, harness:TestHarness, monkeypatch) -> None:
+        """ A ship without a fuel scoop gets a warning, but its neutron plot still goes ahead. """
+        ui = harness.plugin.ui
+        router = harness.plugin.router
+        ship = router.load_ship(ui.plotters['Neutron'].shipvar.get())
+        ship.has_scoop = False
+        monkeypatch.setattr(router, 'load_ship', lambda *a, **k: ship)
+        shown:list = []
+        monkeypatch.setattr(ui, 'show_error', lambda e=None: shown.append(e))
+
+        ui.plot_frames['Neutron'].nametowidget("source_ac").set_text("Sol", False)
+        ui.plot_frames['Neutron'].nametowidget("dest_ac").set_text("Colonia", False)
+
+        which, _ = _plot(harness, ui.plotters['Neutron'])
+        assert which == 'Neutron'
+        assert _router_module(harness).errs['no_scoop'] in shown
+
     def test_neutron_plotter_via_hops(self, harness:TestHarness) -> None:
         """Regression: the + beside source must add via-point hops, sent as an ordered list."""
         ui = harness.plugin.ui

@@ -240,8 +240,9 @@ class UI():
                 self._place_cancel(which)
                 self.plotters[which].refresh_menus()
                 self.hide_error()
-                if self.plotters[which].neutron:
-                    self.show_error(errs['no_scoop'])
+                p = self.plotters[which]
+                ship:Ship|None = Context.router.load_ship(p.shipvar.get()) if p.neutron and hasattr(p, 'shipvar') else None
+                if ship and not ship.has_scoop: self.show_error(errs['no_scoop'])
 
         if self.sub_fr: self.sub_fr.grid(row=2, column=0, sticky=tk.NSEW)
         if self.view.hidden != (self.sub_fr is None): self.view.toggle(self.sub_fr is None)
@@ -519,7 +520,7 @@ class UI():
 
         current:str|None = next((key for key, val in self.plot_frames.items() if val == self.sub_fr), None)
         self.hide_error()
-        if current in self.plotters and self.plotters[current].neutron:
+        if current in self.plotters and self.plotters[current].neutron and not ship.has_scoop:
             self.show_error(errs['no_scoop'])
 
 

@@ -4,7 +4,7 @@
 
 ### New Features
 
-* The [EDGIS Neutron Plotter](https://edgis.elitedangereuse.fr/?tool=route), with an optional fuel check that adds the scoop stops a route needs and refuses a route that would strand the ship (thanks [aymeric45](https://github.com/aymeric45))
+* The [EDGIS Neutron Plotter](https://edgis.elitedangereuse.fr/?tool=route), that supports coordinates as well as stars and that has an optional fuel check which adds the scoop stops a route needs and refuses a route that would strand the ship (thanks [aymeric45](https://github.com/aymeric45))
 * Plugin setting to personalize your list of routers (there are 15 in total).
 * The progress display shows the estimated time of arrival as `{et}` for custom layouts
 
@@ -14,13 +14,13 @@
 * The two clipboard copy checkboxes are now one setting (the default is Both):
   * Never
   * After an FSD jump
-  * On opening the galaxy map
+  * On opening the Galaxy Map
   * Both
 * Route following, clipboard and plotting improvements (thanks [aymeric45](https://github.com/aymeric45))
   * Plotters' source system is filled in with your current system, or the carrier's for the Fleet Carrier plotter
   * Copies to the clipboard are always the next system to jump to, so on body and trade routes it's the next system rather than the one you're in
   * The `!nd next` and `!nd prev` commands and hotkeys copy the new waypoint, when copying after a jump is enabled
-  * Opening the galaxy map copies once, so a system copied while in the map isn't overwritten
+  * Opening the Galaxy Map copies once, so a system copied while in the map isn't overwritten
   * Overlay alerts follow the system you're in, and the refuel alert clears as soon as the tanks are full
   * Routes are exported as UTF-8, as they're imported
   * A plot that's cancelled or replaced by a newer one no longer shows its route or error
@@ -72,7 +72,7 @@
 
 ### Changes
 
-* Implemented a workaround for galaxy map not creating a dashboard event on foot
+* Implemented a workaround for entering the Galaxy Map not generating a dashboard event when on foot
 
 ### Bug Fixes
 
@@ -203,7 +203,7 @@
 * Overlay improvements [Issue 24](https://github.com/dwomble/EDMC-NeutronDancer/issues/24)
   * Added carrier jump countdown and cooldown overlay
   * Added configuration option to not display the cooldown popup
-  * Added galaxy map route overlay
+  * Added Galaxy Map route overlay
   * Made overlays UI context sensitive
 
 * Hotkey support

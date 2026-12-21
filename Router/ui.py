@@ -9,8 +9,9 @@ from threading import Thread
 import re
 import requests
 import json
-import myNotebook as nb # type: ignore
+import textwrap
 
+import myNotebook as nb # type: ignore
 from theme import theme # type: ignore
 from config import config # type: ignore
 
@@ -660,7 +661,7 @@ class UI():
         """ Set and show the error text """
         if error == None: return
         Debug.logger.error(f"Showing error {error}")
-        self.error_lbl['text'] = error
+        self.error_lbl['text'] = textwrap.fill(error, width=60)
         self.error_lbl.grid(row=1, column=0, columnspan=2, padx=5, sticky=tk.EW)
 
 

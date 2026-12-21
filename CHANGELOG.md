@@ -42,8 +42,8 @@
 
 ### New Features
 
-* An entirely new, local plotter (Safety Dancer) that uses cached Spansh galaxy data to plot routes (must be enabled in preferences)
-* Support for the new *Beam* Galaxy Plotter routing algorithm
+* An entirely new, local plotter (`Safety Dancer`) that uses cached Spansh galaxy data to plot routes (must be enabled in preferences)
+* Support for the new *Beam* algorithm of the Spansh Galaxy Plotter
 * The new Spansh Engineer router. Implementation includes a per-ship plan stored across restarts; material cost and effects; and  unlocked engineers
 
 ### Changes
@@ -64,7 +64,7 @@
 
 ### New Features
 
-* Added Indestinate's IndyHost Neutron Plotter
+* Added Indestinate's [IndyHost Neutron Plotter](https://neutron.indyhost.org/), superfast and easy to use
 * Copying of next jump to clipboard after FSD Jump to workaround delayed updates on Linux (thanks [dmarcuse](https://github.com/dmarcuse))
 * Options to enable/disable copying to clipboard on FSD Jump and/or on Galaxy Map (thanks [dmarcuse](https://github.com/dmarcuse))
 * Option to automatically install pre-release versions (disabled by default)

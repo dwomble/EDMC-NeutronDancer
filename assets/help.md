@@ -115,10 +115,11 @@ A neutron plotter from [EDGIS](https://edgis.elitedangereuse.fr/), the Elite Dan
 
 - *Check fuel* is optional. When selected EDGIS checks the fuel of every jump against the chosen *Ship*'s modules and the *Cargo*. Only part of its loadout sent: the route gets *Fuel Left* and *Refuel* columns, and EDGIS adds the scoop stops the route needs. Should the ship still run out of fuel or meet a jump beyond its range, the plot fails and says where. Unticked, no loadout is sent and the route has no fuel information.
 
-- EDGIS also boosts from secondary neutron stars within 500 ls of arrival, as its website does.
+- EDGIS router also boosts from secondary neutron stars within 500 ls of arrival, as its website does.
 
-- System autocompletion in this plotter comes from EDGIS's own galaxy data.
+- System autocompletion in this plotter comes from EDGIS's own galaxy data which may differ from Spansh.
 
+- Source and destination can be entered as coordinates (x, y, z). EDGIS will route to the closest known star.
 
 ## Road to Riches and Expressway to Exomastery
 

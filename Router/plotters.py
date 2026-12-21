@@ -134,16 +134,16 @@ class Plotter(ABC):
         """ Where a route of this plotter starts unless the commander types another source """
         return Context.router.carrier_location if self.starts_from == 'carrier' else Context.router.system
 
-    def _create_source(self, parent:th.Frame, row:int, col:int, add_cmd=None) -> None:
+    def _create_source(self, parent:th.Frame, row:int, col:int, add_cmd=None, tooltip:str = tts["source_system"]) -> None:
         """Create source system autocompleter widget."""
-        self.src_ac = self._create_system_entry(parent, row, col, lbls["source_system"], tts["source_system"],
+        self.src_ac = self._create_system_entry(parent, row, col, lbls["source_system"], tooltip,
                                                 name="source_ac", menu=self._sys_menu('src'),
                                                 initial=self.start() or Context.router.src, add_cmd=add_cmd)
 
-    def _create_dest(self, parent:th.Frame, row:int, col:int, placeholder:str = '') -> None:
+    def _create_dest(self, parent:th.Frame, row:int, col:int, placeholder:str = '', tooltip:str = tts["dest_system"]) -> None:
         """Create destination system autocompleter widget."""
         if placeholder == '': placeholder = lbls["dest_system"]
-        self.dest_ac = self._create_system_entry(parent, row, col, placeholder, tts["dest_system"],
+        self.dest_ac = self._create_system_entry(parent, row, col, placeholder, tooltip,
                                                  name="dest_ac", menu=self._sys_menu('dest'), initial=Context.router.dest)
 
     def _create_options(self, parent:th.Frame, row:int, col:int, options:list, params:dict) -> None:
@@ -482,8 +482,8 @@ class EdgisPlotter(Plotter):
         self._plot_switcher(plot_fr, 0, 0)
 
         route_fr:th.Frame = th.Frame(plot_fr)
-        self._create_source(route_fr, 0, 0)
-        self._create_dest(route_fr, 1, 0)
+        self._create_source(route_fr, 0, 0, tooltip=tts['edgis_source_system'])
+        self._create_dest(route_fr, 1, 0, tooltip=tts['edgis_dest_system'])
         for ac in (self.src_ac, self.dest_ac):
             if ac: ac.func = Context.ui.query_edgis
         route_fr.grid(row=1, column=0, columnspan=4, sticky=tk.W)

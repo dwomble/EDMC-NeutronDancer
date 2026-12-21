@@ -148,7 +148,12 @@ export EDMC_CLIPBOARD_CLI="/usr/local/random/xsel --clipboard --input"
 /usr/bin/python EDMarketConnector.py
 ```
 
-Note, if you're running Flatpak and still having problems even with the environment variable set, check that EDMC is allowed to run the command you're referencing and allowed to follow any symlinks.
+If you're using the Flatpak version of EDMC the following are needed to enable the clipboard:
+
+1. Set the environment variable: `EDMC_GALAXYGPS_XCLIP=flatpak-spawn --host --directory=/tmp xclip -selection clipboard`
+   `/tmp` can be any suitable working directory
+1. Enable a Talk to `org.freedesktop.Flatpak` (under "Session Bus" if using Flatseal)
+1. Restart EDMC
 
 ## Integrations
 

@@ -362,6 +362,14 @@ class Planner:
                 self._jump_to(goal, name, addr, 'boost', True, stop, stop and self._short(goal, left))
                 return
 
+            # A fuel-stop neutron near the planned one refuels without a plain hop back from a scoop star
+            fs:list = [(math.dist(self.neu.pos(i), self.dest), i) for i, d in self.neu.near(self.here, boost)
+                       if d > 1 and self.neu.fuel(i) and ship.fuel_cost(d, self.fuel, self.cargo, True) <= self.fuel]
+            if fs and min(fs)[0] <= math.dist(goal, self.dest) + 0.5 * self.boost and min(fs)[0] < math.dist(self.here, self.dest) - 1:
+                f:int = min(fs)[1]
+                self._jump_to(self.neu.pos(f), self.neu.name(f), self.neu.id64(f), 'boost', True, True, True)
+                return
+
             # Otherwise boost onto a scoopable star instead: the one nearest the next neutron
             hits:list = [(math.dist(sc.pos(i), goal), i) for i, _ in sc.near(self.here, boost)]
             if not hits: raise Stuck('no scoopable star in boost reach')
@@ -408,7 +416,7 @@ class Planner:
     def _scoop_hops(self, goal:tuple) -> list:
         """Fewest scoopable stops, each a plain jump apart, until goal is one jump away."""
         # A small A* over scoopable stars only; greedy "closest to goal" stalls where stars sit off the direct line
-        sc, r, here = self.sc, self.plain, self.here
+        sc, r, here = self.sc, self.ship.jump_range(self.fuel, self.cargo) * 0.999, self.here
         at = lambda i: here if i == -1 else sc.pos(i)
         g:dict = {-1: 0}
         prev:dict = {}

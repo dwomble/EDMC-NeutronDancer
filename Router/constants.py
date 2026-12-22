@@ -197,9 +197,7 @@ lbls:dict = {
     "body_count": "Bodies to scan at",
     "restock_tritium": "Time to restock Tritium",
     "source_system": "Source System",
-    "edgis_source_system": "Source System or coordinates (x, y, z)",
     "dest_system": "Destination System",
-    "edgis_dest_system": "Destination System or coordinates (x, y, z)",
     "final_dest": "Final Destination",
     "supercharge_label": "Supercharge Multiplier",
     "standard_supercharge": "Standard (x4)",
@@ -309,6 +307,8 @@ lbls:dict = {
 
 # Tooltips
 tts:dict = {
+    "edgis_source_system": "Source System or coordinates (x, y, z)",
+    "edgis_dest_system": "Destination System or coordinates (x, y, z)",
     'plot_route': "Open the route plotter",
     'cancel': "Cancel and collapse",
     'route_type': "The route type to plot",

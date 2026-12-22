@@ -4,13 +4,14 @@
 
 ### New Features
 
-* The [EDGIS Neutron Plotter](https://edgis.elitedangereuse.fr/?tool=route), that supports coordinates as well as stars and that has an optional fuel check which adds the scoop stops a route needs and refuses a route that would strand the ship (thanks [aymeric45](https://github.com/aymeric45))
-* Plugin setting to personalize your list of routers (there are 15 in total).
+* The [EDGIS Neutron Plotter](https://edgis.elitedangereuse.fr/?tool=route), that supports coordinates as well as stars and that#@ has an optional fuel check which adds the scoop stops a route needs and refuses a route that would strand the ship (thanks [aymeric45](https://github.com/aymeric45))
+* Added some optimizations to the Safety Dancer
+* Plugin setting to personalize your list of routers (there are 15 in total)
 * The progress display shows the estimated time of arrival as `{et}` for custom layouts
 
 ### Changes
 
-* All plotters now just use ship to determine required parameters instead of a mix of manual entry and calculated values.
+* All plotters now just use ship to determine required parameters instead of a mix of manual entry and calculated values
 * The two clipboard copy checkboxes are now one setting (the default is Both):
   * Never
   * After an FSD jump
@@ -37,6 +38,7 @@
   * Fixed a save that fails part way leaving a cut-short route or ship file
   * Preload busy animation images to prevent delay on first plot
 * Notices colors now honor the theme colors
+* Fixed safety dancer data download error scenario
 
 ## v4.0.0 2026-12-04
 

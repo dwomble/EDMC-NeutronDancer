@@ -1814,7 +1814,7 @@ class TestPlotMethods:
         _wait_plot(harness)
 
         assert harness.plugin.route.route == []
-        assert harness.plugin.ui.error_lbl['text'] == message
+        assert ' '.join(harness.plugin.ui.error_lbl['text'].split()) == message
 
     def test_edgis_error_shows_its_message(self, harness:TestHarness) -> None:
         """ EDGIS's own message for a failed plot is the one shown. """
@@ -2659,6 +2659,22 @@ class TestLocalRouting:
         assert [s.name for s in steps if s.refuel] == ['N1']
         assert 'K' not in [s.name for s in steps]
 
+    def test_boosts_to_fuel_stop(self, harness:TestHarness, tmp_path:Path) -> None:
+        """ Too low to boost on safely: refuel at a fuel-stop neutron in reach rather than a scoopable star. """
+        rows:list = [{'id64': i, 'name': f'N{i}', 'mainStar': 'Neutron Star', 'coords': {'x': 0, 'y': 0, 'z': i * 300}} for i in range(4)]
+        k:str = 'K (Yellow-Orange) Star'
+        rows += [{'id64': 10, 'name': 'F', 'mainStar': 'Neutron Star', 'coords': {'x': 100, 'y': 0, 'z': 250}, 'stars': [(k, 10.0)]},
+                 {'id64': 11, 'name': 'K', 'mainStar': k, 'coords': {'x': 20, 'y': 0, 'z': 300}},
+                 {'id64': 12, 'name': 'S', 'mainStar': k, 'coords': {'x': 20, 'y': 0, 'z': 535}}]
+        idx:dict = _synthetic_build(tmp_path, rows)
+
+        harness.play_sequence('loadout')
+        ship:Ship = harness.plugin.router.ship
+        steps:list = Planner(idx['neutron'], idx['kgbfoam']).plot(ship, (0.0, 0.0, -10.0), (0.0, 0.0, 910.0), ship.max_fuel_per_jump + 2)
+        assert steps[-1].name == '<dest>'
+        assert [s.name for s in steps if s.refuel] == ['F']
+        assert 'K' not in [s.name for s in steps]
+
     def test_cancel_stops_plot(self, harness:TestHarness, tmp_path:Path) -> None:
         """ A cancelled plot stops instead of running on hidden. """
         idx:dict = _synthetic_build(tmp_path)
@@ -2708,6 +2724,23 @@ class TestLocalRouting:
 
         data.delete()
         assert data.size() == 0 and not (tmp_path / 'backup').exists()
+
+    def test_sync_ui_on_main(self, harness:TestHarness, monkeypatch) -> None:
+        """ The star data sync shows its progress and outcome from the main thread, never its own. """
+        data:LocalData = harness.plugin.localdata
+        seen:list = []
+        monkeypatch.setattr(data, 'update', lambda status: (status('neutron 50%'), time.sleep(0.6), True)[-1])
+        main = lambda: threading.current_thread() is threading.main_thread()
+        monkeypatch.setattr(harness.plugin.ui, 'local_status', lambda text: seen.append((text, main())))
+        monkeypatch.setattr(harness.plugin.ui, 'refresh_route_types', lambda: seen.append(('refresh', main())))
+        harness.config.set(f"{harness.plugin.plugin_name}_local_router", True)
+
+        data.check_local_data()
+        assert data.sync and harness.wait_for_thread(data.sync)
+        harness._pump_ui(0.5)
+        assert ('neutron 50%', True) in seen
+        assert seen[-2:] == [(None, True), ('refresh', True)]
+        assert all(main for _, main in seen)
 
     def test_old_index_not_ready(self, harness:TestHarness, tmp_path:Path, monkeypatch) -> None:
         """ Indexes in an older format aren't ready, so the startup check downloads the current ones. """

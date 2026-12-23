@@ -116,7 +116,10 @@ class Router():
         return self.shiplist.get(ship.id, ship.name)
 
     def _label_ships(self) -> None:
-        """ Label ships by name, then ident, type and id, adding parts to any label that isn't unique """
+        """
+        Label ships by name, then ident, type and id, adding parts to any label that isn't unique.
+        Seems some people don't name their ships nor ensure their idents are unique.
+        """
         parts:dict = {}
         for id, label in self.shiplist.items():
             file:Path = self._ship_file(id)
@@ -890,6 +893,11 @@ class Router():
             with open(file) as json_file:
                 self._from_dict(json.load(json_file))
 
+        # Clean up the shiplist of any ships that no longer have a saved file
+        for ship_id in self.shiplist.keys():
+            f:Path = Path(Context.plugin_dir) / DATA_DIR / SHIP_DIR / f"{ship_id}.json"
+            if not f.exists():
+                self.shiplist.pop(ship_id)
 
     @catch_exceptions
     def save(self) -> None:

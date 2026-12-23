@@ -569,7 +569,7 @@ class UI():
 
         for p in self.plotters.values():
             if not hasattr(p, 'shipvar') or not hasattr(p, 'shipdd'): continue
-            p.shipvar.set(ship.name)
+            p.shipvar.set(Context.router.shiplabel(ship))
             p.shipdd.set_menu(Context.router.shipnames())
 
     def update_cargo(self, cargo:int) -> None:
@@ -579,7 +579,7 @@ class UI():
         if not galaxy_plotter or not hasattr(galaxy_plotter, 'shipvar'):
             return
 
-        if not Context.router.ship or galaxy_plotter.shipvar.get() != Context.router.ship.name:
+        if not Context.router.ship or galaxy_plotter.shipvar.get() != Context.router.shiplabel(Context.router.ship):
             return
 
         self._update_item("all", "cargo_entry", str(cargo))

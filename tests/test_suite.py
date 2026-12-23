@@ -865,6 +865,18 @@ class TestShipLoadout:
         harness.plugin.router.add_loadout(entry)
         assert 'None' not in harness.plugin.router.shiplist and 'Nameless' not in harness.plugin.router.shiplist.values()
 
+    def test_ship_labels_are_unique(self, harness:TestHarness) -> None:
+        """ Unnamed ships with the same ident add their type, then their id, until each menu label is unique. """
+        harness.play_sequence('loadout')
+        router = harness.plugin.router
+        for id, type in (('90', 'mandalay'), ('91', 'mandalay'), ('92', 'python')):
+            router.add_loadout({**router.ship.loadout, 'ShipID': id, 'Ship': type, 'ShipName': '', 'ShipIdent': 'ND-01'})
+
+        labels:dict = {id: router.shiplist[id] for id in ('87', '90', '91', '92')}
+        assert labels == {'87': 'Long Delay', '90': 'ND-01 Mandalay 90', '91': 'ND-01 Mandalay 91', '92': 'ND-01 Python'}
+        assert all(router.shipid(label) == id for id, label in labels.items())
+        assert set(labels.values()) <= set(router.shipnames())
+
     def test_ship_range_calculation(self, harness:TestHarness) -> None:
         """Test that ship range is calculated."""
         assert harness.plugin.router.ship is not None

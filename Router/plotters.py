@@ -184,7 +184,7 @@ class Plotter(ABC):
         ship_fr:th.Frame = th.Frame(parent)
         names:list = Context.router.shipnames()
         ship:Ship|None = Context.router.menu_ship or Context.router.ship
-        self.shipvar:tk.StringVar = tk.StringVar(ship_fr, value=ship.name if ship else names[0] if names else '')
+        self.shipvar:tk.StringVar = tk.StringVar(ship_fr, value=Context.router.shiplabel(ship) if ship else names[0] if names else '')
         self.shipvar.trace_add("write", Context.ui.ship_selected)
         self.shipdd:th.ComboBox = th.ComboBox(ship_fr, self.shipvar, values=names, width=WIDTH2)
         th.Tooltip(self.shipdd, tts[tooltip])
@@ -558,7 +558,7 @@ class LocalPlotter(Plotter):
         if init == "" and names != []:
             init = names[0]
         if Context.router.menu_ship:
-            init = Context.router.menu_ship.name
+            init = Context.router.shiplabel(Context.router.menu_ship)
 
         self.shipvar:tk.StringVar = tk.StringVar(route_fr, value=init)
         self.shipvar.trace_add("write", Context.ui.ship_selected)
@@ -653,7 +653,7 @@ class EngineerPlotter(Plotter):
         self.shipdd:th.ComboBox = th.ComboBox(route_fr, self.shipvar, values=names, width=WIDTH2)
         th.Tooltip(self.shipdd, tts["select_ship"])
         self.shipdd.grid(row=1, column=0, padx=5, pady=5, sticky=tk.W)
-        self.shipvar.set(Context.router.menu_ship.name if Context.router.menu_ship else names[0] if names else '')
+        self.shipvar.set(Context.router.shiplabel(Context.router.menu_ship) if Context.router.menu_ship else names[0] if names else '')
         self.shipvar.trace_add("write", Context.ui.ship_selected)
         self.shipvar.trace_add("write", lambda *_: self.update_summary())
 

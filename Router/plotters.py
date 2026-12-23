@@ -24,6 +24,10 @@ from threading import Thread
 
 WIDTH3:int = 7
 WIDTH2:int = 17
+
+GLYPH_HELP:str = "\u2754"  #  question mark
+#GLYPH_HELP:str = "\u24D8" # i in a circle
+
 @dataclass
 class PlotterSpec:
     """ Everything that describes one route-plotting type. """
@@ -278,7 +282,8 @@ class Plotter(ABC):
         th.Tooltip(self.routedd, tts["route_type"])
         self.routedd.grid(row=0, column=1, padx=5, pady=5)
 
-        r3:th.Button = th.Button(sfr, image=Context.ui.help_img, command=Context.ui._show_help)
+        #r3:th.Button = th.Button(sfr, image=Context.ui.help_img, command=Context.ui._show_help)
+        r3:th.Button = th.Button(sfr, text=GLYPH_HELP, width=3, command=Context.ui._show_help)
         th.Tooltip(r3, tts['help'])
         r3.grid(row=0, column=2, padx=5, pady=5)
 

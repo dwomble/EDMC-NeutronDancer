@@ -148,13 +148,6 @@ export EDMC_CLIPBOARD_CLI="/usr/local/random/xsel --clipboard --input"
 /usr/bin/python EDMarketConnector.py
 ```
 
-If you're using the Flatpak version of EDMC the following are needed to enable the clipboard:
-
-1. Set the environment variable: `EDMC_GALAXYGPS_XCLIP=flatpak-spawn --host --directory=/tmp xclip -selection clipboard`
-   `/tmp` can be any suitable working directory
-1. Enable a Talk to `org.freedesktop.Flatpak` (under "Session Bus" if using Flatseal)
-1. Restart EDMC
-
 ## Integrations
 
 Integrates with the [Route Scoop](https://gitlab.com/inutt/edmc-jump-fuel-plugin) plugin so that routes are displayed in it.

@@ -22,6 +22,10 @@ class LocalData:
         self.folder:Path = folder
         self.backup:Path = backup
         self.lock:Lock = Lock()
+        self.sync:Thread|None = None
+        self.status:str|None = None
+        self.changed:bool = False
+        self.failed:bool = False
 
     def installed(self) -> dict:
         """Manifest entries for the indexes on disk, as of their download."""
@@ -116,20 +120,33 @@ class LocalData:
     def check_local_data(self) -> None:
         """ Download or update the local router's data if it's enabled """
         if not config.get_bool(f"{Context.plugin_name}_local_router"): return
-        Thread(target=self._sync_local, daemon=True, name="Neutron Dancer star data").start()
+        if self.sync and self.sync.is_alive(): return
+
+        self.status, self.changed, self.failed = None, False, False
+        self.sync = Thread(target=self._sync_local, daemon=True, name="Neutron Dancer star data")
+        self.sync.start()
+        Context.ui.frame.after(250, self._show_sync)
 
 
     def _sync_local(self) -> None:
-        """ Sync the star data, then reload the indexes on the next plot and offer the Local route type if it changed """
+        """ Sync the star data, leaving progress and the outcome for the main thread to show """
         try:
-            changed:bool = self.update(Context.ui.local_status)
+            self.changed = self.update(lambda text: setattr(self, 'status', text))
         except Exception as e:
             Debug.logger.error("Star data update failed, exception info:", exc_info=e)
-            Context.ui.local_status(None)
-            Context.ui.show_error(lbls['local_failed'])
+            self.failed = True
+
+
+    def _show_sync(self) -> None:
+        """ Show the sync's progress, then reload the indexes on the next plot and offer Local if the data changed """
+        # Tk raises if another thread touches it before EDMC's main loop starts, so the main thread polls instead
+        if self.sync and self.sync.is_alive():
+            Context.ui.local_status(self.status)
+            Context.ui.frame.after(250, self._show_sync)
             return
 
         Context.ui.local_status(None)
-        if not changed: return
+        if self.failed: Context.ui.show_error(lbls['local_failed'])
+        if not self.changed: return
         Context.router.local = None
         Context.ui.refresh_route_types()

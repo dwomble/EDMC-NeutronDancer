@@ -245,8 +245,8 @@ lbls:dict = {
     "allow_planetary": "Allow Planetary",
     "allow_player_owned": "Allow Player Owned",
     "allow_restricted_access": "Allow Restricted Access",
-    "unique": "Unique",
-    "permit": "Permit",
+    "unique": "Avoid Loops",
+    "permit": "Allow Permit Systems",
     "is_supercharged": "Already Supercharged",
     "use_supercharge": "Use Supercharge",
     "use_injections": "Use FSD Injections",
@@ -307,6 +307,8 @@ lbls:dict = {
 
 # Tooltips
 tts:dict = {
+    "edgis_source_system": "Source System or coordinates (x, y, z)",
+    "edgis_dest_system": "Destination System or coordinates (x, y, z)",
     'plot_route': "Open the route plotter",
     'cancel': "Cancel and collapse",
     'route_type': "The route type to plot",
@@ -396,6 +398,7 @@ errs:dict = {
     "plot_timeout": "The server is taking too long, please try again later.",
     "no_file": "No file selected",
     "no_route": "No current route",
+    "no_scoop": "This ship has no fuel scoop, it can't neutron boost.",
     "empty_file": "File is empty or doesn't have a header row",
     "invalid_file": "File is corrupt or of unsupported format",
     "no_filename": "No filename given",

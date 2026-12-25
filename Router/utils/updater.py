@@ -14,7 +14,7 @@ from timeout_session import new_session # type: ignore
 from .debug import Debug
 
 # Check for updates at most once per day
-CHECK_INTERVAL:int = (3600 * 24)
+CHECK_INTERVAL:int = (3600 * 6)
 _NOTICE_HEADING:re.Pattern = re.compile(r'^##\s+(\d+)\s*$', re.MULTILINE)
 TIMEOUT=10
 UPDATE_DELAY=5

@@ -138,6 +138,15 @@ class Placeholder(PlaceholderMixin, tk.Entry):
 
         if parent is not None:
             tk.Entry.__init__(self, parent, **kw)
-            theme.register(self)
 
         self.init_placeholder(parent, placeholder, menu, placeholder_color, error_color)
+
+        # Registered once coloured, or EDMC's theme gives an entry, with its text cursor, the link colour
+        if parent is not None: theme.register(self)
+
+
+def restyle(widget:tk.Misc) -> None:
+    """ Recolour the text of the placeholder fields within widget, as EDMC's theme leaves it alone """
+    for w in widget.winfo_children():
+        restyle(w)
+        if isinstance(w, PlaceholderMixin) and w['foreground'] not in (w.placeholder_color, w.error_color): w.set_default_style()

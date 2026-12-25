@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from threading import Lock, Thread
 
 from config import config # type: ignore
+from edmc_data import ship_name_map # type: ignore
 
 from .utils.debug import Debug, catch_exceptions
 from .utils.misc import singleton, copy_to_clipboard, save_json
@@ -110,6 +111,33 @@ class Router():
                 return id
         return ""
 
+    def shiplabel(self, ship:Ship) -> str:
+        """ The ship's label in the ship menus """
+        return self.shiplist.get(ship.id, ship.name)
+
+    def _label_ships(self) -> None:
+        """
+        Label ships by name, then ident, type and id, adding parts to any label that isn't unique.
+        Seems some people don't name their ships nor ensure their idents are unique.
+        """
+        parts:dict = {}
+        for id, label in self.shiplist.items():
+            file:Path = self._ship_file(id)
+            entry:dict = json.loads(file.read_text()) if file.exists() else {}
+            # Ships saved before the module data loaded have no loadout
+            if not entry.get('Ship'): entry = {'ShipName': label}
+            type:str = str(entry.get('Ship') or '').strip()
+            names:tuple = (entry.get('ShipName'), entry.get('ShipIdent'), ship_name_map.get(type.lower(), type))
+            parts[id] = [p for p in (str(n or '').strip() for n in names) if p] + [id]
+
+        depth:dict = {id: 1 for id in parts}
+        while True:
+            labels:dict = {id: ' '.join(parts[id][:depth[id]]) for id in parts}
+            clash:list = [id for id in parts if list(labels.values()).count(labels[id]) > 1 and depth[id] < len(parts[id])]
+            if not clash: break
+            for id in clash: depth[id] += 1
+        self.shiplist.update(labels)
+
 
     def swap_ship(self, ship_id:str) -> None:
         """
@@ -133,6 +161,7 @@ class Router():
         if ship.id in self.shiplist:
             del self.shiplist[ship.id]
         self.shiplist[ship.id] = ship.name
+        self._label_ships()
 
         # Context.ui may be None in headless/test environments; guard the call.
         if getattr(Context, 'ui', None) is None or not hasattr(Context.ui, 'switch_ship'):
@@ -166,6 +195,7 @@ class Router():
         if ship.id == self.ship_id:
             self.ship = ship
             self.shiplist[ship.id] = ship.name
+            self._label_ships()
             if getattr(Context, 'ui', None) is not None and hasattr(Context.ui, 'switch_ship'):
                 Context.ui.switch_ship(ship)
             return
@@ -473,7 +503,8 @@ class Router():
                 }
 
             if self._stale(plot): return
-            Context.route = Route(hdrs, rte, navroute=navroute, type=type, shipname=self.menu_ship.name if self.menu_ship else "")
+            shipname:str = self.shiplabel(self.menu_ship) if self.menu_ship else ""
+            Context.route = Route(hdrs, rte, navroute=navroute, type=type, shipname=shipname)
             Context.route.offset = 0
 
             # Until we're found on the new route the next waypoint is its first system
@@ -864,6 +895,11 @@ class Router():
             with open(file) as json_file:
                 self._from_dict(json.load(json_file))
 
+        # Clean up the shiplist of any ships that no longer have a saved file
+        for ship_id in self.shiplist.keys():
+            f:Path = Path(Context.plugin_dir) / DATA_DIR / SHIP_DIR / f"{ship_id}.json"
+            if not f.exists():
+                self.shiplist.pop(ship_id)
 
     @catch_exceptions
     def save(self) -> None:
@@ -928,3 +964,4 @@ class Router():
             for ship in ships.values(): self.shiplist[ship.id] = ship.name
             [self.save_ship(ship) for ship in ships.values()]
             self.save()
+        self._label_ships()

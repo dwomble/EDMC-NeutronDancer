@@ -10,7 +10,7 @@ from config import config # type: ignore
 
 from ..tkrichtext import RichLabel as _RichLabel, RichText as _RichText, RichScrolledText as _RichScrolledText
 from .autocompleter import Autocompleter
-from .placeholder import Placeholder, PlaceholderMixin
+from .placeholder import Placeholder, PlaceholderMixin, restyle
 from .tooltip import Tooltip
 from .progressbar import Progressbar
 
@@ -296,7 +296,8 @@ class Button(Base):
         ttk_kw:dict = {k: v for k, v in kw.items() if k not in ('height', 'padx', 'pady') and (k != 'width' or not has_image)}
 
         btn:ttk.Button = ttk.Button(master, **ttk_kw)
-        btn.update_idletasks()
+        # Lays out the whole window, not just this button, so only when its size is needed
+        if target_w is not None or target_h is not None: btn.update_idletasks()
         # Windows' native ttk theme adds its own chrome outside what reqwidth/reqheight report
         if target_w is not None: target_w += 8
         if target_h is not None: target_h += 8

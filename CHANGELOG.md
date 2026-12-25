@@ -4,28 +4,32 @@
 
 ### New Features
 
-* The [EDGIS Neutron Plotter](https://edgis.elitedangereuse.fr/?tool=route), with an optional fuel check that adds the scoop stops a route needs and refuses a route that would strand the ship (thanks [aymeric45](https://github.com/aymeric45))
-* Plugin setting to personalize your list of routers (there are 15 in total).
+* The [EDGIS Neutron Plotter](https://edgis.elitedangereuse.fr/?tool=route), that supports coordinates as well as stars and that#@ has an optional fuel check which adds the scoop stops a route needs and refuses a route that would strand the ship (thanks [aymeric45](https://github.com/aymeric45))
+* Added some optimizations to the Safety Dancer
+  * Refuels at a neutron star with a scoopable star beside it, rather than detouring to a scoopable star and back
+  * Non-neutron jumps now also use the ship's range for the fuel it's carrying, which grows as the tank empties
+* Plugin setting to personalize your list of routers (there are 15 in total)
 * The progress display shows the estimated time of arrival as `{et}` for custom layouts
 
 ### Changes
 
-* All plotters now just use ship to determine required parameters instead of a mix of manual entry and calculated values.
-* The two clipboard copy checkboxes are now one setting:
+* All plotters now just use ship to determine required parameters instead of a mix of manual entry and calculated values
+* The two clipboard copy checkboxes are now one setting (the default is Both):
   * Never
   * After an FSD jump
-  * On opening the galaxy map
+  * On opening the Galaxy Map
   * Both
-* For anyone who never saved the plugin's settings, the default is Both.
 * Route following, clipboard and plotting improvements (thanks [aymeric45](https://github.com/aymeric45))
   * Plotters' source system is filled in with your current system, or the carrier's for the Fleet Carrier plotter
   * Copies to the clipboard are always the next system to jump to, so on body and trade routes it's the next system rather than the one you're in
   * The `!nd next` and `!nd prev` commands and hotkeys copy the new waypoint, when copying after a jump is enabled
-  * Opening the galaxy map copies once, so a system copied while in the map isn't overwritten
+  * Opening the Galaxy Map copies once, so a system copied while in the map isn't overwritten
   * Overlay alerts follow the system you're in, and the refuel alert clears as soon as the tanks are full
   * Routes are exported as UTF-8, as they're imported
   * A plot that's cancelled or replaced by a newer one no longer shows its route or error
 * Jump metrics (jumps per hour, distance per hour etc.) now ignore slow outlier jumps
+* Neutron routes now show an error if the ship has no fuel scoop
+* Loading the help page is now threaded for better performance
 
 ### Bug Fixes
 
@@ -37,13 +41,15 @@
   * Fixed a save that fails part way leaving a cut-short route or ship file
   * Preload busy animation images to prevent delay on first plot
 * Notices colors now honor the theme colors
+* Fixed safety dancer data download error scenario
+* Ships with the same name or ident are listed separately in the ship menus, with their type and if necessary their id added to tell them apart
 
 ## v4.0.0 2026-12-04
 
 ### New Features
 
-* An entirely new, local plotter (Safety Dancer) that uses cached Spansh galaxy data to plot routes (must be enabled in preferences)
-* Support for the new *Beam* Galaxy Plotter routing algorithm
+* An entirely new, local plotter (`Safety Dancer`) that uses cached Spansh galaxy data to plot routes (must be enabled in preferences)
+* Support for the new *Beam* algorithm of the Spansh Galaxy Plotter
 * The new Spansh Engineer router. Implementation includes a per-ship plan stored across restarts; material cost and effects; and  unlocked engineers
 
 ### Changes
@@ -64,7 +70,7 @@
 
 ### New Features
 
-* Added Indestinate's IndyHost Neutron Plotter
+* Added Indestinate's [IndyHost Neutron Plotter](https://neutron.indyhost.org/), superfast and easy to use
 * Copying of next jump to clipboard after FSD Jump to workaround delayed updates on Linux (thanks [dmarcuse](https://github.com/dmarcuse))
 * Options to enable/disable copying to clipboard on FSD Jump and/or on Galaxy Map (thanks [dmarcuse](https://github.com/dmarcuse))
 * Option to automatically install pre-release versions (disabled by default)
@@ -72,7 +78,7 @@
 
 ### Changes
 
-* Implemented a workaround for galaxy map not creating a dashboard event on foot
+* Implemented a workaround for entering the Galaxy Map not generating a dashboard event when on foot
 
 ### Bug Fixes
 
@@ -203,7 +209,7 @@
 * Overlay improvements [Issue 24](https://github.com/dwomble/EDMC-NeutronDancer/issues/24)
   * Added carrier jump countdown and cooldown overlay
   * Added configuration option to not display the cooldown popup
-  * Added galaxy map route overlay
+  * Added Galaxy Map route overlay
   * Made overlays UI context sensitive
 
 * Hotkey support

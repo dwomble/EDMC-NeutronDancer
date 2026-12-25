@@ -24,18 +24,15 @@ Different route types require different information and fields are not labelled 
 * Entry elements have a mouseover tooltip with details of what is required and a placeholder prompt.
 * System entry fields have a right mouseclick context menu that lists recent systems, including your current system.
 * System and station entry fields offer autocompletion. If a system doesn't autocomplete it may not be known to Spansh.
-* Ship jump range has a right mouse context menu to fill in the jump range of a known ship.
 
 ## Safety Dancer
 
 An entirely local route plotter. Routes are generally better than the Neutron Plotters but not quite as good as the Galaxy plotter.
 
-![Safety Dancer](https://github.com/user-attachments/assets/b75d228f-329b-4412-9b77-2993044921f0)
-
 **Pros**: It's very fast, produces good routes, handles refueling, and is robust (safe) since it's not dependent on any external servers or services.
 **Cons**: It downloads about 1.1G of data and significantly increases EDMC's memory footprint.
 
-![Neutron Dancer](https://github.com/user-attachments/assets/fa25daa2-755e-495a-b8ea-80cd33d17dae)
+![Safety Dancer](https://github.com/user-attachments/assets/b75d228f-329b-4412-9b77-2993044921f0)
 
 **Note**: This router uses a local copy of data files so it must be selected in the preferences list of routers. Once enabled it will be available as soon as the files have finished downloading.
 
@@ -49,13 +46,13 @@ This works the same as the Neutron Plotter but Neutron Dancer must have seen the
 
 There are several algorithms available. Different algorithms may work faster, find better routes, or in some cases be unable to find a route.
 
-1. *Beam* performs multiple searches simultaneously and keeps the most promising. It usually finds the best routes and is the quickest to plot.
+1. *Beam* performs multiple searches simultaneously and keeps the most promising. **It usually finds the best routes and is the quickest to plot**.
 
 1. *Fuel* Prioritises saving fuel, will not scoop fuel or supercharge. Will make the smallest jumps possible in order to preserve fuel as much as possible.
 
 1. *Fuel Jumps* Like *Fuel* but once it has generated a route it will then attempt to minimise the number of jumps to use the entire fuel tank. It will attempt to save only enough fuel to recharge the internal fuel tank once. If you have generated a particularly long route it is likely that you will need to recharge more than once and as such you will most likely run out of fuel.
 
-1. *Optimistic* Prioritises Neutron jumps. Penalises areas of the galaxy which have large gaps between neutron stars. **Typically generates the fastest route with fewest total jumps.**
+1. *Optimistic* Prioritises Neutron jumps. Penalises areas of the galaxy which have large gaps between neutron stars.
 
 1. *Pessimistic* Prioritises calculation speed. Overestimates the average star distance to filter out routes. This means it calculates routes faster but the routes are typically less optimal.
 
@@ -74,9 +71,7 @@ If you don't select *exclude secondary stars* it's presumed you'll select this o
 
 ### Galaxy Route Tips
 
-1. A fairly safe configuration is **Optimistic** algorithm, **Use Supercharge**, **Exclude Secondary Stars** options, and a few tonnes of **Fuel Reserve**.
-
-1. In order to perform a galaxy plot Neutron Dancer needs the full loadout of the ship you intend to use. This means you need to have switched to this ship for it to be able to plot it.
+1. The **Beam** algorithm is the newest and typically the best option, **Use Supercharge**, and a few tonnes of **Fuel Reserve** will generate good and pretty safe routes.
 
 1. Galaxy routes are ship and loadout specific. If you switch ship or change modules the rouote likely will not work without replotting.
 
@@ -86,14 +81,12 @@ If you don't select *exclude secondary stars* it's presumed you'll select this o
 
 1. If you find yourself out of sync with a generated route then you should find the next refuelling stop in the route and plot to it within the galaxy map. Once you have refuelled at that refuelling stop then you can continue along the route as normal.
 
-1. Due to the complexity of the galaxy plotter and the calculations involved a route plotted in Neutron Dancer may vary *slightly* from one created through the web interface.
+1. Due to the complexity of the galaxy plotter and the calculations involved, a route plotted in Neutron Dancer may vary *slightly* from one created through the web interface.
 
 
 ## Neutron Plotter
 
-This is the simple Spansh neutron route plotter that supports multiple waypoints. Enter a source system and optionally add stops with the **+** beside it. Each added stop gets its own **-** (remove) and **+** (insert another below). Enter your destination system, ship range, routing efficiency, and neutron jump multiplier, then click **Calculate**.
-
-The range and jump multiplier have a context menu with a list of recently used ships that will fill in the range and multiplier for that ship.
+This is the simple Spansh neutron route plotter that supports multiple waypoints. Enter a source system and optionally add stops with the **+** beside it. Each added stop gets its own **-** (remove) and **+** (insert another below). Enter your destination system, select your ship, and routing efficiency then click **Calculate**.
 
 
 ![Neutron Plotter](https://github.com/user-attachments/assets/fdc5f3f6-a904-476a-a6c6-1b7b8364ccd2)
@@ -113,8 +106,6 @@ This is an alternative Neutron Plotter written by **Indestinate** and hosted at 
 
 - *White dwarf boosts* indicates if White Dwarf boosts should be used.
 
-- *Supercharge Multiplier* is the effect of Neutron or White Dwarf boosting. For Neutron stars the range incresae is 6x or 4x depending on whether the ship has a MkII FSD. For White Dwarfs the multiplier is 3x or 2x. This will also be pre-filled for your current ship.
-
 **Note**: This router uses a copy of the Spansh data. Due to update lag some stars accessible in Spansh may not be in this router.
 
 
@@ -122,14 +113,13 @@ This is an alternative Neutron Plotter written by **Indestinate** and hosted at 
 
 A neutron plotter from [EDGIS](https://edgis.elitedangereuse.fr/), the Elite Dangerous Galactic Information System of the Élite Dangereuse community. It plots a route in one request, a few seconds as far as Colonia, and lists every jump rather than only the neutron stars, so the system put in your clipboard is always your next jump.
 
-- *Ship Range* and *Supercharge Multiplier* are pre-filled for your current ship: 6x for ships with the MkII FSD, 4x for others.
+- *Check fuel* is optional. When selected EDGIS checks the fuel of every jump against the chosen *Ship*'s modules and the *Cargo*. Only part of its loadout sent: the route gets *Fuel Left* and *Refuel* columns, and EDGIS adds the scoop stops the route needs. Should the ship still run out of fuel or meet a jump beyond its range, the plot fails and says where. Unticked, no loadout is sent and the route has no fuel information.
 
-- *Check fuel* is optional. Ticked, EDGIS checks the fuel of every jump against the chosen *Ship*'s modules and the *Cargo*, the only part of its loadout sent: the route gets *Fuel Left* and *Refuel* columns, and EDGIS adds the scoop stops the route needs. Should the ship still run out of fuel or meet a jump beyond its range, the plot fails and says where. Unticked, no loadout is sent and the route has no fuel information.
+- EDGIS router also boosts from secondary neutron stars within 500 ls of arrival, as its website does.
 
-- EDGIS also boosts from secondary neutron stars within 500 ls of arrival, as its website does.
+- System autocompletion in this plotter comes from EDGIS's own galaxy data which may differ from Spansh.
 
-It is point to point, without via systems or an efficiency setting. System autocompletion in this plotter comes from EDGIS's own galaxy data.
-
+- Source and destination can be entered as coordinates (x, y, z). EDGIS will route to the closest known star.
 
 ## Road to Riches and Expressway to Exomastery
 
@@ -139,8 +129,8 @@ It is point to point, without via systems or an efficiency setting. System autoc
 
 Common options:
 
-- *Avoid Thargoids* Route around systems affected by a Thargoid war
-- *Loop* Prefer routes that loop back on themselves rather than a straight line
+- *Avoid Thargoids* Routes around systems affected by a Thargoid war
+- *Loop* Prefers routes that loop back on themselves rather than a straight line
 
 They differ only in what they're actually looking for:
 
@@ -166,8 +156,8 @@ Options:
 - *Requires Large Pad* / *Allow Planetary* / *Allow Restricted Access* filter stations by landing pad size, planetary surface, and restricted (e.g. engineer base) access
 - *Allow Prohibited* Allow commodities prohibited by the destination's superpower
 - *Allow Player Owned* Allow player-owned fleet carriers as stops
-- *Unique* Only visit each station once
-- *Permit* Allow systems that require a permit
+- *Avoid Loops* Only visit each station once
+- *Allow Permit Systems* Allow systems that require a permit
 
 
 ## Tourist Route

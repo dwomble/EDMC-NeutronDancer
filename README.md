@@ -148,8 +148,6 @@ export EDMC_CLIPBOARD_CLI="/usr/local/random/xsel --clipboard --input"
 /usr/bin/python EDMarketConnector.py
 ```
 
-Note, if you're running Flatpak and still having problems even with the environment variable set, check that EDMC is allowed to run the command you're referencing and allowed to follow any symlinks.
-
 ## Integrations
 
 Integrates with the [Route Scoop](https://gitlab.com/inutt/edmc-jump-fuel-plugin) plugin so that routes are displayed in it.

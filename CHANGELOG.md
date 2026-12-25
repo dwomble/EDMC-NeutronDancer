@@ -29,6 +29,7 @@
   * A plot that's cancelled or replaced by a newer one no longer shows its route or error
 * Jump metrics (jumps per hour, distance per hour etc.) now ignore slow outlier jumps
 * Neutron routes now show an error if the ship has no fuel scoop
+* Loading the help page is now threaded for better performance
 
 ### Bug Fixes
 

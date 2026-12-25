@@ -123,7 +123,9 @@ class Router():
         parts:dict = {}
         for id, label in self.shiplist.items():
             file:Path = self._ship_file(id)
-            entry:dict = json.loads(file.read_text()) if file.exists() else {'ShipName': label}
+            entry:dict = json.loads(file.read_text()) if file.exists() else {}
+            # Ships saved before the module data loaded have no loadout
+            if not entry.get('Ship'): entry = {'ShipName': label}
             type:str = str(entry.get('Ship') or '').strip()
             names:tuple = (entry.get('ShipName'), entry.get('ShipIdent'), ship_name_map.get(type.lower(), type))
             parts[id] = [p for p in (str(n or '').strip() for n in names) if p] + [id]

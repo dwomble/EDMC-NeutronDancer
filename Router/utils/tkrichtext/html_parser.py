@@ -11,6 +11,7 @@ from PIL import Image, ImageTk
 from .parser import HTMLParser
 from collections import OrderedDict
 import requests
+import threading
 from io import BytesIO
 
 # __________________________________________________________________________________________________
@@ -269,6 +270,8 @@ class HTMLTextParser(HTMLParser):
         super().__init__()
         # set list tabs
         self.cached_images = {}
+        self.pending:list = []
+        self.gen:int = 0
         self.link_color = "blue"
 
         self.DEFAULT_TEXT_FONT_FAMILY = get_existing_font(Defs.DEFAULT_TEXT_FONT_FAMILY)
@@ -530,39 +533,19 @@ class HTMLTextParser(HTMLParser):
 
         elif tag == HTML.Tag.IMG and attrs[HTML.Attrs.SRC]:
             # -------------------------------------------------------------------- [ UNSTYLED_TAGS ]
-            image = None
-            # print(attrs[HTML.Attrs.SRC] , self.cached_images)
-            if attrs[HTML.Attrs.SRC].startswith(("https://", "ftp://", "http://")):
-                if attrs[HTML.Attrs.SRC] in self.cached_images.keys():
-                    image = deepcopy(self.cached_images[attrs[HTML.Attrs.SRC]])
-                else:
-                    try:
-                        image = Image.open(
-                            BytesIO(requests.get(attrs[HTML.Attrs.SRC]).content)
-                        )
-                        self.cached_images[attrs[HTML.Attrs.SRC]] = deepcopy(image)
-                    except:
-                        pass
-
-            if attrs[HTML.Attrs.SRC] in self.cached_images.keys():
-                image = deepcopy(self.cached_images[attrs[HTML.Attrs.SRC]])
-            elif os.path.exists(attrs[HTML.Attrs.SRC]):
-                image = Image.open(attrs[HTML.Attrs.SRC])
-                self.cached_images[attrs[HTML.Attrs.SRC]] = deepcopy(image)
-            if image:
-                width = image.size[0]
-                height = image.size[1]
-                resize = False
-                if str(attrs[HTML.Attrs.WIDTH]).isdigit():
-                    width = int(attrs[HTML.Attrs.WIDTH])
-                    resize = True
-                if str(attrs[HTML.Attrs.HEIGHT]).isdigit():
-                    height = int(attrs[HTML.Attrs.HEIGHT])
-                    resize = True
-                if resize:
-                    image = image.resize((width, height))
-                self.images.append(ImageTk.PhotoImage(image))
-                self._w.image_create(tk.INSERT, image=self.images[-1])
+            src:str = attrs[HTML.Attrs.SRC]
+            size:tuple = (attrs[HTML.Attrs.WIDTH], attrs[HTML.Attrs.HEIGHT])
+            if src in self.cached_images:
+                self._insert_image(self._w, self.cached_images[src], size, tk.INSERT)
+            elif src.startswith(("https://", "ftp://", "http://")):
+                # Downloads happen off the UI thread, so mark where the image goes
+                mark:str = f"rtimg{len(self.pending)}"
+                self._w.mark_set(mark, tk.INSERT)
+                self._w.mark_gravity(mark, tk.LEFT)
+                self.pending.append((src, mark, size))
+            elif os.path.exists(src):
+                self.cached_images[src] = Image.open(src)
+                self._insert_image(self._w, self.cached_images[src], size, tk.INSERT)
 
         elif tag == HTML.Tag.TABLE:
                 tabs = []
@@ -748,7 +731,51 @@ class HTMLTextParser(HTMLParser):
         self.images = []
         self.list_tags = []
         self.strip = strip
+        self.pending = []
+        self.gen += 1
         self._w_tags_add()
         self.feed(html)
         self._w_tags_apply_all()
+        if self.pending: self._fetch(w, self.pending)
         del self._w
+
+    def _insert_image(self, w, image, size:tuple, index:str) -> None:
+        """ Insert an image at index, resized to any given width/height """
+        width:int = int(size[0]) if str(size[0]).isdigit() else image.size[0]
+        height:int = int(size[1]) if str(size[1]).isdigit() else image.size[1]
+        if (width, height) != image.size: image = image.resize((width, height))
+
+        self.images.append(ImageTk.PhotoImage(image))
+        w.image_create(index, image=self.images[-1])
+
+    def _fetch(self, w, pending:list) -> None:
+        """ Download images in a thread, placing each at its mark as it arrives """
+        gen:int = self.gen
+        done:set = set()
+
+        def download() -> None:
+            for src in dict.fromkeys(p[0] for p in pending):
+                try:
+                    img = Image.open(BytesIO(requests.get(src, timeout=10).content))
+                    img.load()
+                    self.cached_images[src] = img
+                except Exception:
+                    pass
+                done.add(src)
+
+        def place() -> None:
+            if gen != self.gen or not w.winfo_exists(): return
+
+            ready:list = [p for p in pending if p[0] in done]
+            state:str = w.cget("state")
+            w.config(state=tk.NORMAL)
+            for src, mark, size in ready:
+                if src in self.cached_images: self._insert_image(w, self.cached_images[src], size, mark)
+                w.mark_unset(mark)
+                pending.remove((src, mark, size))
+            w.config(state=state)
+
+            if pending: w.after(100, place)
+
+        threading.Thread(target=download, daemon=True).start()
+        w.after(100, place)

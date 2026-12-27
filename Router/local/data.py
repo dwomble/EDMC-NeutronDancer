@@ -117,32 +117,33 @@ class LocalData:
         Debug.logger.info(f"Installed star data {kind} in {time.monotonic() - start:.0f}s")
 
     @catch_exceptions
-    def check_local_data(self) -> None:
-        """ Download or update the local router's data if it's enabled """
+    def check_local_data(self, quiet:bool = False) -> None:
+        """ Download or update the local router's data if it's enabled, showing progress unless quiet """
         if not config.get_bool(f"{Context.plugin_name}_local_router"): return
         if self.sync and self.sync.is_alive(): return
 
         self.status, self.changed, self.failed = None, False, False
-        self.sync = Thread(target=self._sync_local, daemon=True, name="Neutron Dancer star data")
+        self.sync = Thread(target=self._sync_local, args=[quiet], daemon=True, name="Neutron Dancer star data")
         self.sync.start()
-        Context.ui.frame.after(250, self._show_sync)
+        # Tk raises if another thread touches it before EDMC's main loop starts, so quiet syncs skip the UI
+        if not quiet: Context.ui.frame.after(1000, self._show_sync)
 
 
-    def _sync_local(self) -> None:
+    def _sync_local(self, quiet:bool) -> None:
         """ Sync the star data, leaving progress and the outcome for the main thread to show """
         try:
             self.changed = self.update(lambda text: setattr(self, 'status', text))
         except Exception as e:
             Debug.logger.error("Star data update failed, exception info:", exc_info=e)
             self.failed = True
+        if quiet and self.changed: Context.router.local = None
 
 
     def _show_sync(self) -> None:
         """ Show the sync's progress, then reload the indexes on the next plot and offer Local if the data changed """
-        # Tk raises if another thread touches it before EDMC's main loop starts, so the main thread polls instead
         if self.sync and self.sync.is_alive():
             Context.ui.local_status(self.status)
-            Context.ui.frame.after(250, self._show_sync)
+            Context.ui.frame.after(2000, self._show_sync)
             return
 
         Context.ui.local_status(None)

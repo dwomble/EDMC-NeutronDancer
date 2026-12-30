@@ -214,7 +214,11 @@ class TestHarness:
 
         # Clear the shared root's children, not the root; windows opened on it otherwise pile up
         if hasattr(instance, 'root'):
-            for widget in instance.root.winfo_children():
+            children:list = instance.root.winfo_children()
+            # One top-down Tcl destroy is much cheaper on Windows than tkinter's per-widget recursion
+            try: instance.root.tk.call('destroy', *[w._w for w in children])
+            except tk.TclError: pass
+            for widget in children:
                 try:
                     widget.destroy()
                 except Exception:

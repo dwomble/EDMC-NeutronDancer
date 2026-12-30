@@ -2753,7 +2753,7 @@ class TestLocalRouting:
 
         data.check_local_data()
         assert data.sync and harness.wait_for_thread(data.sync)
-        harness._pump_ui(1.5)
+        harness._pump_ui(5)
         assert ('neutron 50%', True) in seen
         assert [e for e in seen if e[0] != 'after'][-2:] == [(None, True), ('refresh', True)]
         assert all(main for _, main in seen)

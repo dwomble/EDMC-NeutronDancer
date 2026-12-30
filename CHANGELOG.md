@@ -1,6 +1,6 @@
 # EDMC-NeutronDancer Changelog
 
-## v4.1.0 2026-12-30
+## v5.0.0 2026-12-29
 
 ### New Features
 

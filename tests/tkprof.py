@@ -1,5 +1,7 @@
 """Temporary: time Tk calls by command; run with -p tests.tkprof."""
+import os
 import tkinter as tk
+from tkinter import ttk
 from collections import defaultdict
 from time import perf_counter
 
@@ -31,6 +33,7 @@ init = tk.Tk.__init__
 def patched(self, *a, **k) -> None:
     init(self, *a, **k)
     self.tk = Proxy(self.tk)
+    if os.environ.get('TKTHEME'): ttk.Style(self).theme_use(os.environ['TKTHEME'])
 
 tk.Tk.__init__ = patched
 

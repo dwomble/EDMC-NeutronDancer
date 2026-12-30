@@ -2738,21 +2738,34 @@ class TestLocalRouting:
         assert data.size() == 0 and not (tmp_path / 'backup').exists()
 
     def test_sync_ui_on_main(self, harness:TestHarness, monkeypatch) -> None:
-        """ The star data sync shows its progress and outcome from the main thread, never its own. """
+        """ A sync shows its progress from the main thread, and a quiet one from a worker thread never touches Tk. """
         data:LocalData = harness.plugin.localdata
         seen:list = []
-        monkeypatch.setattr(data, 'update', lambda status: (status('neutron 50%'), time.sleep(0.6), True)[-1])
+        monkeypatch.setattr(data, 'update', lambda status: (status('neutron 50%'), time.sleep(1.5), True)[-1])
         main = lambda: threading.current_thread() is threading.main_thread()
         monkeypatch.setattr(harness.plugin.ui, 'local_status', lambda text: seen.append((text, main())))
         monkeypatch.setattr(harness.plugin.ui, 'refresh_route_types', lambda: seen.append(('refresh', main())))
         harness.config.set(f"{harness.plugin.plugin_name}_local_router", True)
+        frame = harness.plugin.ui.frame
+        after = frame.after
+        # The harness's after() is thread safe, unlike EDMC's before its main loop starts
+        monkeypatch.setattr(frame, 'after', lambda ms, f, *a: (seen.append(('after', main())), after(ms, f, *a))[-1])
 
         data.check_local_data()
         assert data.sync and harness.wait_for_thread(data.sync)
-        harness._pump_ui(0.5)
+        harness._pump_ui(1.5)
         assert ('neutron 50%', True) in seen
-        assert seen[-2:] == [(None, True), ('refresh', True)]
+        assert [e for e in seen if e[0] != 'after'][-2:] == [(None, True), ('refresh', True)]
         assert all(main for _, main in seen)
+
+        seen.clear()
+        harness.plugin.router.local = object()
+        caller:threading.Thread = threading.Thread(target=data.check_local_data, kwargs={'quiet': True})
+        caller.start()
+        caller.join()
+        assert data.sync and harness.wait_for_thread(data.sync)
+        harness._pump_ui(1.5)
+        assert seen == [] and harness.plugin.router.local is None
 
     def test_old_index_not_ready(self, harness:TestHarness, tmp_path:Path, monkeypatch) -> None:
         """ Indexes in an older format aren't ready, so the startup check downloads the current ones. """

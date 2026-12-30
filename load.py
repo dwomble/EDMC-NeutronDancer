@@ -86,8 +86,8 @@ def plugin_app(parent:tk.Widget) -> tk.Frame:
     return Context.ui.frame
 
 def refresh_data() -> None:
-    """ Refresh downloaded data on the update check's schedule, which starts once the UI exists to show progress """
-    if Context.ui: Context.localdata.check_local_data()
+    """ Refresh downloaded data on the update check's schedule, without showing progress """
+    if Context.ui: Context.localdata.check_local_data(quiet=True)
     Catalogue.fetch()
 
 @catch_exceptions

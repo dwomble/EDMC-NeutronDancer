@@ -686,6 +686,7 @@ class EngineerPlotter(Plotter):
 
     def update_summary(self) -> None:
         """Show how many modules the chosen ship's plan still has to engineer, and whether you have the materials."""
+        if not self.frame: return
         shipname:str = ''
         if hasattr(self, 'shipvar') and self.shipvar.get():
             shipname = self.shipvar.get()

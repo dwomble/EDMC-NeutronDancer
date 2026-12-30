@@ -30,6 +30,17 @@ from .plotters import PLOTTER_SPECS
 
 SPINNER_BATCH_SIZE:int = 4
 
+class Frames(dict[str, th.Frame]):
+    """ Plotter frames, each built the first time it's looked up """
+    def __init__(self, ui) -> None:
+        super().__init__()
+        self.ui = ui
+
+    def __missing__(self, name:str) -> th.Frame:
+        self[name] = self.ui.plotters[name].create_frame(self.ui.view.expanded)
+        return self[name]
+
+
 @singleton
 class UI():
     """
@@ -95,10 +106,8 @@ class UI():
             for name, spec in PLOTTER_SPECS.items()
         }
 
-        # Create frames for all plotters
-        self.plot_frames:dict[str, th.Frame] = {}
-        for name, plotter in self.plotters.items():
-            self.plot_frames[name] = plotter.create_frame(self.view.expanded)
+        # Building all fifteen frames up front made startup slow, so each waits until it's first shown
+        self.plot_frames:Frames = Frames(self)
 
         self.sub_fr:th.Frame|None = None
         self.view.button("hide", text=btns["cancel"], tooltip=tts["cancel"])
@@ -199,6 +208,7 @@ class UI():
         """ Display the chosen frame, expanding or collapsing the view to match """
         if which not in ('Route', 'Default') and which not in self.route_types():
             which = 'Default'
+        if which in self.plotters: _ = self.plot_frames[which] # built now so it takes the fields copied from the current one
 
         self.hide_error()
         self._show_busy_gui(False)
@@ -211,7 +221,7 @@ class UI():
         # Figure out which frame is currently visible
         current:str|None = next((key for key, val in self.plot_frames.items() if val == self.sub_fr), None)
 
-        if current in self.plot_frames: # Update corresponding fields in other plot frames, sources of those starting alike
+        if current: # Update corresponding fields in other plot frames, sources of those starting alike
             self._update_item(current, "source_ac", only=self._starting_from(self.plotters[current].starts_from))
             self._update_item(current, "dest_ac")
 
@@ -262,6 +272,7 @@ class UI():
 
     def _place_cancel(self, which:str) -> None:
         """ The collapse button doubles as Cancel, so it moves into the visible plotter's button row """
+        _ = self.plot_frames[which]
         self.view.button("hide", in_=self.plotters[which].btn_frame, row=0, column=2, padx=5, sticky=tk.W)
 
 
@@ -528,7 +539,8 @@ class UI():
         """ Move the source fields along with the commander, unless one holds a system they typed """
         if not new: return
         for name in self._starting_from('commander'):
-            fr = self.plot_frames[name]
+            fr = self.plot_frames.get(name)
+            if not fr: continue
             try:
                 ac = fr.nametowidget("source_ac")
             except KeyError: # This plotter has no source field (e.g. Trade starts from a station)
@@ -574,11 +586,10 @@ class UI():
     def update_cargo(self, cargo:int) -> None:
         """ Update the cargo entry when the cargo changes """
 
-        galaxy_plotter = self.plotters.get('Galaxy')
-        if not galaxy_plotter or not hasattr(galaxy_plotter, 'shipvar'):
-            return
+        p = next((p for p in self.plotters.values() if hasattr(p, 'shipvar')), None)
+        if not p: return
 
-        if not Context.router.ship or galaxy_plotter.shipvar.get() != Context.router.shiplabel(Context.router.ship):
+        if not Context.router.ship or p.shipvar.get() != Context.router.shiplabel(Context.router.ship):
             return
 
         self._update_item("all", "cargo_entry", str(cargo))

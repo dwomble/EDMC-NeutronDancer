@@ -1736,6 +1736,7 @@ class TestPlotMethods:
     def test_indy_autocomplete_uses_search(self, harness:TestHarness) -> None:
         """ Indy's system entries look names up in Indy's own database. """
         plotter = harness.plugin.ui.plotters['Indy']
+        _ = harness.plugin.ui.plot_frames['Indy']
         assert plotter.src_ac.func == plotter.dest_ac.func == harness.plugin.ui.query_indy
 
         _respond('get', 200, {'matches': [{'name': 'Sol', 'mainStar': 'G', 'neutron': False},
@@ -1839,6 +1840,7 @@ class TestPlotMethods:
     def test_edgis_autocomplete_uses_its_search(self, harness:TestHarness) -> None:
         """ EDGIS's system entries look names up in EDGIS's own database. """
         plotter = harness.plugin.ui.plotters['EDGIS']
+        _ = harness.plugin.ui.plot_frames['EDGIS']
         assert plotter.src_ac.func == plotter.dest_ac.func == harness.plugin.ui.query_edgis
 
         _respond('get', 200, {'suggestions': ['Colonia', 'Colonia Hub']})
@@ -2412,6 +2414,7 @@ class TestPlotMethods:
         """ Adding/removing stop rows tracks the right systems; an empty hop list is valid. """
         ui = harness.plugin.ui
         plotter = ui.plotters['Tourist']
+        _ = ui.plot_frames['Tourist']
 
         assert len(plotter.hop_rows) == 0
 
@@ -2818,6 +2821,7 @@ class TestLocalRouting:
         harness.play_sequence('loadout')
         ui, router = harness.plugin.ui, harness.plugin.router
         router.cargo = 12
+        _ = ui.plot_frames['Local'], ui.plot_frames['Galaxy']
 
         ui.switch_ship(router.ship)
         assert ui.plotters['Local'].shipvar.get() == router.ship.name
@@ -2993,6 +2997,7 @@ class TestUIFunctions:
     def test_ship_menu_syncs_plotters(self, harness:TestHarness) -> None:
         """ Picking a ship from a dropdown, as Tk does it, moves the other plotters to that ship. """
         harness.play_sequence('loadout')
+        _ = harness.plugin.ui.plot_frames['Galaxy'], harness.plugin.ui.plot_frames['Local']
         cb = harness.plugin.ui.plotters['Galaxy'].shipdd.obj
         other:int = next(i for i, n in enumerate(cb['values']) if n != cb.get())
         cb.tk.call('ttk::combobox::SelectEntry', str(cb), other)
@@ -3007,6 +3012,7 @@ class TestUIFunctions:
         assert ship is not None
 
         # Switch UI to this ship and verify fields update
+        _ = ui.plot_frames['Galaxy'], ui.plot_frames['Neutron']
         ui.switch_ship(ship)
         assert ui.plotters['Galaxy'].shipvar.get() == ship.name
         assert ui.plotters['Neutron'].shipvar.get() == ship.name
@@ -3049,10 +3055,19 @@ class TestUIFunctions:
     def test_update_cargo(self, harness:TestHarness):
         """ test update_cargo() method """
         ui = harness.plugin.ui
+        _ = ui.plot_frames['Galaxy'], ui.plot_frames['Neutron']
         ui.update_cargo(12)
 
         assert ui.get_item('Galaxy', 'cargo_entry') == '12'
         assert ui.get_item('Neutron', 'cargo_entry') == '12'
+
+    def test_frames_built_when_shown(self, harness:TestHarness) -> None:
+        """ A plotter's frame is built when it's first shown, starting from the current system. """
+        ui = harness.plugin.ui
+        assert 'Galaxy' not in ui.plot_frames
+        ui.show_frame('Galaxy')
+        assert ui.plot_frames['Galaxy'] is ui.sub_fr
+        assert ui.get_item('Galaxy', 'source_ac') == harness.plugin.router.system
 
     def test_show_notice_displays_pending_notice(self, harness:TestHarness) -> None:
         ui = harness.plugin.ui

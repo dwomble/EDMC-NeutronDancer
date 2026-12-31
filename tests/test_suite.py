@@ -3085,6 +3085,9 @@ class TestUIFunctions:
             win = PlanWindow(harness.root, cat, ship, {'Farseer'}, lambda: None) # type: ignore
             assert win._values('FrameShiftDrive')[-4:] == planned
             assert win.who['text'] == who
+            win.tree.selection_set('core')
+            win._selected()
+            assert win.slot is None and win.tree.parent('FrameShiftDrive') == 'core'
             assert len(cat.request(ship, ship.plan, {'Farseer'})) == (1 if effect else 0) # type: ignore
 
     def test_module_size_and_rating(self, harness:TestHarness) -> None:

@@ -14,7 +14,6 @@ import edmc_data as ed # type: ignore
 from config import config  # type: ignore
 
 from .utils.debug import Debug, catch_exceptions
-from .utils.treeviewplus import TreeviewPlus
 
 from .constants import BOLD, DATA_DIR, NAME, SPANSH_TIMEOUT, SOURCES, EFFECTS, MATERIALS, lbls, btns
 from .context import Context
@@ -219,7 +218,7 @@ class Catalogue:
 
 
 class PlanWindow:
-    """ A sortable list of the ship's engineerable modules, with a form below it for the selected module's plan. """
+    """ The ship's engineerable modules by group, with a form below it for the selected module's plan. """
 
     def __init__(self, root:tk.Misc, cat:Catalogue, ship:Ship, allowed:set, done:Callable[[], None]) -> None:
         self.cat:Catalogue = cat
@@ -250,23 +249,25 @@ class PlanWindow:
         list_fr:tk.Frame = tk.Frame(outer)
         list_fr.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
         ttk.Style().configure("My.Treeview.Heading", font=BOLD, background='lightgrey')
-        cols:tuple = (('type', 'type', 'name', 80), ('module', 'module', 'name', 170), ('size', 'size', 'name', 45),
-                      ('bp', 'blueprint', 'name', 200), ('grade', 'grade', 'num', 50), ('effect', 'effect', 'name', 150),
-                      ('pbp', 'planned', 'name', 200), ('pgrade', 'grade', 'num', 50), ('peffect', 'effect', 'name', 150),
-                      ('mats', 'materials', 'name', 70))
-        self.tree:TreeviewPlus = TreeviewPlus(list_fr, columns=[c[0] for c in cols], show='headings', style="My.Treeview",
-                                              height=min(len(self.mods), 20))
+        cols:tuple = (('#0', 'module', 220), ('size', 'size', 45), ('bp', 'blueprint', 200), ('grade', 'grade', 50),
+                      ('effect', 'effect', 150), ('pbp', 'planned', 200), ('pgrade', 'grade', 50), ('peffect', 'effect', 150),
+                      ('mats', 'materials', 70))
+        self.tree:ttk.Treeview = ttk.Treeview(list_fr, columns=[c[0] for c in cols[1:]], show='tree headings', style="My.Treeview",
+                                              height=min(len(self.mods), 20) + len(GROUPS))
         sb:ttk.Scrollbar = ttk.Scrollbar(list_fr, orient=tk.VERTICAL, command=self.tree.yview)
         sb.pack(side=tk.RIGHT, fill=tk.Y)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
-        for col, label, sort, w in cols:
-            self.tree.heading(col, text=lbls[label], anchor=tk.W, sort_by=sort)
+        for col, label, w in cols:
+            self.tree.heading(col, text=lbls[label], anchor=tk.W)
             self.tree.column(col, width=int(w * scale), anchor=tk.W)
-        for s in self.mods: self.tree.insert('', 'end', iid=s, values=self._values(s))
+        self.tree.tag_configure('group', font=BOLD)
+        for g in sorted({m['group'] for m in mods if m['slot'] in self.mods}):
+            self.tree.insert('', 'end', iid=GROUPS[g], text=lbls[GROUPS[g]], open=True, tags='group')
+        for s, m in self.mods.items():
+            self.tree.insert(GROUPS[m['group']], 'end', iid=s, text=cat.mods[m['kind']]['name'], values=self._values(s))
 
-        # TreeviewPlus only reports clicks on value columns; Tk's event also covers keyboard selection
         self.tree.bind('<<TreeviewSelect>>', self._selected)
 
         form:ttk.Frame = ttk.Frame(outer)
@@ -317,7 +318,7 @@ class PlanWindow:
 
 
     def _values(self, slot:str) -> tuple:
-        """ A module's row: its type and name, what it has, and the plan when that differs. """
+        """ A module's row: its size, what it has, and the plan when that differs. """
         m:dict = self.mods[slot]
         now:tuple = (m['blueprint'], m['grade'], m['effect'])
         cells:tuple = self._cells(m['kind'], *now) if m['blueprint'] or not m['raw'] else (m['raw'], str(m['grade']), '')
@@ -327,7 +328,7 @@ class PlanWindow:
         if m['fixed']: planned = (lbls['pre_engineered'], '', '')
         need:dict|None = {} if m['fixed'] else self.cat.cost(now, self.plan[slot])
         mats:str = '?' if need is None else '' if not need else '✗' if short_mats(need) else '✓'
-        return (lbls[GROUPS[m['group']]], self.cat.mods[m['kind']]['name'], m['size'], *cells, *planned, mats)
+        return (m['size'], *cells, *planned, mats)
 
 
     def _who(self, names:list) -> list:
@@ -349,7 +350,7 @@ class PlanWindow:
     def _selected(self, event:tk.Event|None = None) -> None:
         """ Fill the form with the selected module's choices and plan, or the whole plan's materials if none is selected. """
         sel:tuple = self.tree.selection()
-        self.slot = sel[0] if sel else None
+        self.slot = sel[0] if sel and sel[0] in self.mods else None
         for w in self.details: (w.grid if self.slot else w.grid_remove)()
         fixed:bool = self.slot is None or self.mods[self.slot]['fixed']
         for dd in (self.bpdd, self.fxdd): dd.configure(state=tk.DISABLED if fixed else 'readonly')

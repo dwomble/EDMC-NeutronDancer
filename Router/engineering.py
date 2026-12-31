@@ -225,13 +225,8 @@ class PlanWindow:
         self.allowed:set = allowed
         self.ship:Ship = ship
         self.done:Callable[[], None] = done
-        mods:list = sorted(cat.modules(ship), key=lambda m: m['group'])
-        self.mods:dict = {m['slot']: m for m in mods if m['fixed'] or cat.offered(m['kind'], allowed)}
-
-        # Each module's planned (blueprint, grade, effect): its saved plan if still fitted, else what it has
-        saved:dict = {p['slot']: p for p in ship.plan}
-        self.plan:dict = {s: cat.planned(m['kind'], p) if (p := saved.get(s)) and p['item'] == m['item'] and not m['fixed']
-                          else (m['blueprint'], m['grade'], m['effect']) for s, m in self.mods.items()}
+        self.mods:dict = {}
+        self.plan:dict = {}
         self.slot:str|None = None
         self.loading:bool = False
         self.bps:dict = {}
@@ -252,8 +247,7 @@ class PlanWindow:
         cols:tuple = (('#0', 'module', 220), ('size', 'size', 45), ('bp', 'blueprint', 200), ('grade', 'grade', 50),
                       ('effect', 'effect', 150), ('pbp', 'planned', 200), ('pgrade', 'grade', 50), ('peffect', 'effect', 150),
                       ('mats', 'materials', 70))
-        self.tree:ttk.Treeview = ttk.Treeview(list_fr, columns=[c[0] for c in cols[1:]], show='tree headings', style="My.Treeview",
-                                              height=min(len(self.mods), 20) + len(GROUPS))
+        self.tree:ttk.Treeview = ttk.Treeview(list_fr, columns=[c[0] for c in cols[1:]], show='tree headings', style="My.Treeview")
         sb:ttk.Scrollbar = ttk.Scrollbar(list_fr, orient=tk.VERTICAL, command=self.tree.yview)
         sb.pack(side=tk.RIGHT, fill=tk.Y)
         self.tree.configure(yscrollcommand=sb.set)
@@ -263,10 +257,6 @@ class PlanWindow:
             self.tree.heading(col, text=lbls[label], anchor=tk.W)
             self.tree.column(col, width=int(w * scale), anchor=tk.W)
         self.tree.tag_configure('group', font=BOLD)
-        for g in sorted({m['group'] for m in mods if m['slot'] in self.mods}):
-            self.tree.insert('', 'end', iid=GROUPS[g], text=lbls[GROUPS[g]], open=True, tags='group')
-        for s, m in self.mods.items():
-            self.tree.insert(GROUPS[m['group']], 'end', iid=s, text=cat.mods[m['kind']]['name'], values=self._values(s))
 
         self.tree.bind('<<TreeviewSelect>>', self._selected)
 
@@ -308,6 +298,33 @@ class PlanWindow:
         self.bp.trace_add('write', self._bp_changed)
         self.grade.trace_add('write', self._edited)
         self.effect.trace_add('write', self._edited)
+        self.refresh(ship)
+        self.tree.configure(height=min(len(self.mods), 20) + len(GROUPS))
+
+
+    @catch_exceptions
+    def refresh(self, ship:Ship) -> None:
+        """ Show the ship as it is now, keeping any changes made to the plan since the window opened. """
+        old, edited = self.mods, self.plan
+        mods:list = sorted(self.cat.modules(ship), key=lambda m: m['group'])
+        self.ship = ship
+        self.mods = {m['slot']: m for m in mods if m['fixed'] or self.cat.offered(m['kind'], self.allowed)}
+        self.plan = {}
+        saved:dict = {p['slot']: p for p in ship.plan}
+        self.tree.delete(*[s for s in old if s not in self.mods])
+
+        for s, m in self.mods.items():
+            # Each module's planned (blueprint, grade, effect): its edited or saved plan if still fitted, else what it has
+            was:dict = old.get(s, {})
+            self.plan[s] = (m['blueprint'], m['grade'], m['effect'])
+            if was.get('item') == m['item']:
+                if edited[s] != (was['blueprint'], was['grade'], was['effect']): self.plan[s] = edited[s]
+            elif (p := saved.get(s)) and p['item'] == m['item'] and not m['fixed']: self.plan[s] = self.cat.planned(m['kind'], p)
+
+            group:str = GROUPS[m['group']]
+            if not self.tree.exists(group): self.tree.insert('', 'end', iid=group, text=lbls[group], open=True, tags='group')
+            if not self.tree.exists(s): self.tree.insert(group, 'end', iid=s)
+            self.tree.item(s, text=self.cat.mods[m['kind']]['name'], values=self._values(s))
         self._selected()
 
 
@@ -464,9 +481,10 @@ class PlanWindow:
 
 
     def _entries(self) -> list:
-        """ The shown modules' plans as saved plan entries. """
+        """ Saved plan entries for the shown modules that still have something to do. """
         return [{'slot': s, 'item': self.mods[s]['item'], 'blueprint': bp, 'grade': g, 'effect': fx}
-                for s, (bp, g, fx) in self.plan.items()]
+                for s, (bp, g, fx) in self.plan.items()
+                if not self.cat.met((self.mods[s]['blueprint'], self.mods[s]['grade'], self.mods[s]['effect']), (bp, g, fx))]
 
 
     @catch_exceptions

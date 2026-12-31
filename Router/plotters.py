@@ -637,6 +637,8 @@ class LocalPlotter(Plotter):
 class EngineerPlotter(Plotter):
     """Plotter for Spansh's engineer route: which unlocked engineers to visit, and in what order, for a ship's plan."""
 
+    plan_win:PlanWindow|None = None
+
     def create_frame(self, parent:th.Frame) -> th.Frame:
         """Create the engineer plotter frame: source, ship and region here, the plan itself in its own window."""
         plot_fr:th.Frame = th.Frame(parent, width=Context.ui.frwidth)
@@ -687,6 +689,10 @@ class EngineerPlotter(Plotter):
     def update_summary(self) -> None:
         """Show how many modules the chosen ship's plan still has to engineer, and whether you have the materials."""
         if not self.frame: return
+        if self.plan_win and self.plan_win.window.winfo_exists():
+            shown:Ship|None = Context.router.load_ship(self.plan_win.ship.id)
+            if shown: self.plan_win.refresh(shown)
+
         shipname:str = ''
         if hasattr(self, 'shipvar') and self.shipvar.get():
             shipname = self.shipvar.get()
@@ -725,7 +731,7 @@ class EngineerPlotter(Plotter):
         if not allowed:
             Context.ui.show_error(errs['no_engineers'])
             return
-        PlanWindow(Context.ui.frame.winfo_toplevel(), cat, ship, set(allowed), self.update_summary)
+        self.plan_win = PlanWindow(Context.ui.frame.winfo_toplevel(), cat, ship, set(allowed), self.update_summary)
 
     def _allowed(self, cat:Catalogue) -> list:
         """Unlocked engineers in the chosen region, or all its engineers before the journal reports progress."""

@@ -204,6 +204,17 @@ class Router():
         self.swap_ship(ship.id)
 
 
+    def engineer_craft(self, entry:dict) -> None:
+        """ Update the module just engineered, as the game may not send a new loadout until later """
+        if not self.ship: return
+        keys:tuple = ('Engineer', 'EngineerID', 'BlueprintID', 'BlueprintName', 'Level', 'Quality', 'ExperimentalEffect',
+                      'ExperimentalEffect_Localised', 'Modifiers')
+        done:dict = {'Engineering': {k: entry[k] for k in keys if k in entry}}
+        fitted:tuple = (entry['Slot'], entry['Module'].lower())
+        modules:list = [{**m, **done} if (m['Slot'], m['Item'].lower()) == fitted else m for m in self.ship.loadout.get('Modules', [])]
+        self.add_loadout({**self.ship.loadout, 'event': 'Loadout', 'Modules': modules})
+
+
     def engineer_progress(self, entry:dict) -> None:
         """ Note each engineer's progress, from the full list at login or a single change """
         for e in entry.get('Engineers', [entry]):

@@ -121,6 +121,9 @@ def journal_entry(cmdr:str, is_beta:bool, system:str, station:str, entry:dict, s
         case 'Loadout':
             Context.router.add_loadout(entry)
             Context.ui.plotters['Engineer'].update_summary()
+        case 'EngineerCraft':
+            Context.router.engineer_craft(entry)
+            Context.ui.plotters['Engineer'].update_summary()
         case 'EngineerProgress':
             Context.router.engineer_progress(entry)
         case 'Music' if entry.get('MusicTrack', '') == 'GalaxyMap' and Context.ui.parent and Context.route.jumps_remaining() \

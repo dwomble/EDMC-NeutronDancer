@@ -840,6 +840,33 @@ class TestShipLoadout:
         assert router.ship is not ship
         assert router.ship.loadout['Modules'] == modules
 
+    def test_engineer_craft_updates_plan(self, harness:TestHarness) -> None:
+        """ Crafting updates the ship and an open plan window, whose Done then keeps the new grade and drops finished work. """
+        from Router.engineering import Catalogue, PlanWindow
+        harness.play_sequence('loadout')
+        router, plotter = harness.plugin.router, harness.plugin.ui.plotters['Engineer']
+        _ = harness.plugin.ui.plot_frames['Engineer']
+        item:str = next(m['Item'] for m in router.ship.loadout['Modules'] if m['Slot'] == 'Armour')
+        cat = Catalogue({'engineers': [{'name': 'Jean', 'region': ''}], 'modules': {'Armour': {
+            'name': 'Armour', 'items': [item.lower()], 'aliases': {}, 'effects': {},
+            'blueprints': {'armour_heavyduty': {'name': 'Heavy Duty', 'grades': {str(g): ['Jean'] for g in range(1, 6)}}}}}})
+        craft:dict = {'event': 'EngineerCraft', 'Slot': 'Armour', 'Module': item, 'Engineer': 'Jean', 'EngineerID': 1, 'BlueprintID': 1,
+                      'BlueprintName': 'Armour_HeavyDuty', 'Quality': 1.0, 'Modifiers': []}
+        harness.fire_event({**craft, 'Level': 3})
+        win = plotter.plan_win = PlanWindow(harness.root, cat, router.ship, {'Jean'}, plotter.update_summary)
+        win.plan['Armour'] = ('armour_heavyduty', 5, None)
+
+        for level, planned in ((4, ('Heavy Duty', '5')), (5, ('', ''))):
+            harness.fire_event({**craft, 'Level': level})
+            values:tuple = win._values('Armour')
+            assert (values[2], values[4], values[5]) == (str(level), *planned)
+            assert [e['grade'] for e in win._entries()] == ([5] if level == 4 else [])
+
+        win.close()
+        saved:dict = json.loads(router._ship_file(router.ship.id).read_text())
+        assert next(m for m in saved['Modules'] if m['Slot'] == 'Armour')['Engineering']['Level'] == 5
+        assert 'EngineeringPlan' not in saved
+
     def test_bad_event(self, harness:TestHarness) -> None:
         """Test bad loadout event."""
         harness.fire_event({"event": "bad", "Ship":"naughty", "ShipID":100000, "ShipName":"Dummy", "ShipIdent":"Dumdum"})

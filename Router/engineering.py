@@ -10,6 +10,7 @@ from tkinter import ttk
 from pathlib import Path
 from typing import Callable
 
+import edmc_data as ed # type: ignore
 from config import config  # type: ignore
 
 from .utils.debug import Debug, catch_exceptions
@@ -108,10 +109,15 @@ class Catalogue:
         extra:list = [json.loads(p.read_text()) if (p := cls.path(n)).exists() else {} for n in names]
         return cls(json.loads(file.read_text())['values'], *extra)
 
+    @staticmethod
+    def met(now:tuple, plan:tuple) -> bool:
+        """ Whether a module already has the planned blueprint and effect, at the planned grade or higher. """
+        return now[0] == plan[0] and now[1] >= plan[1] and plan[2] in (None, now[2])
+
     def cost(self, now:tuple, plan:tuple) -> dict|None:
         """ Materials to take a module from its current (blueprint, grade, effect) to the plan, or None if unknown. """
         bp, grade, effect = plan
-        if not bp: return {}
+        if not bp or self.met(now, plan): return {}
         grades:dict|None = self.grades.get(bp)
         if grades is None: return None
 
@@ -135,6 +141,20 @@ class Catalogue:
             lines.append(f"{EFFECTS.get(k, k)} {vals[0] if vals[0] == vals[1] else f'{vals[0]} to {vals[1]}'}")
         return lines
 
+    @staticmethod
+    def size(item:str) -> str:
+        """ A module's size and rating, such as 5A, as far as its item name tells. """
+        item = item.lower()
+        if m := re.search(r'_size(\d)_class(\d)', item): return m[1] + ed.outfitting_rating_map.get(m[2], '')
+        parts:list = item.split('_')
+        if parts[0] != 'hpt': return ''
+
+        # Weapon variants (such as _lasso) are rated as the weapon they're based on
+        ratings:dict = ed.outfitting_weaponrating_map
+        rating:str = ratings.get(item) or ratings.get('_'.join(parts[:4])) or ed.outfitting_countermeasure_map.get(parts[1], ('', ''))[1]
+        sizes:dict = ed.outfitting_weaponclass_map
+        return next((sizes[p] for p in parts if p in sizes), '') + rating
+
     def modules(self, ship:Ship) -> list:
         """ The ship's engineerable modules with the blueprint, grade and effect each has now. """
         rows:list = []
@@ -147,7 +167,7 @@ class Catalogue:
             raw:str = eng.get('BlueprintName', '')
 
             # EngineerID 399999 marks a module bought pre-engineered, which can't be changed
-            rows.append({'slot': m['Slot'], 'group': group, 'item': m['Item'].lower(), 'kind': kind,
+            rows.append({'slot': m['Slot'], 'group': group, 'item': m['Item'].lower(), 'kind': kind, 'size': self.size(m['Item']),
                          'blueprint': self.key(kind, 'blueprints', raw), 'grade': eng.get('Level', 0),
                          'effect': self.key(kind, 'effects', eng.get('ExperimentalEffect')),
                          'fixed': eng.get('EngineerID') == 399999, 'raw': re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', raw.split('_', 1)[-1])})
@@ -230,9 +250,10 @@ class PlanWindow:
         list_fr:tk.Frame = tk.Frame(outer)
         list_fr.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
         ttk.Style().configure("My.Treeview.Heading", font=BOLD, background='lightgrey')
-        cols:tuple = (('type', 'type', 'name', 80), ('module', 'module', 'name', 170), ('bp', 'blueprint', 'name', 200),
-                      ('grade', 'grade', 'num', 50), ('effect', 'effect', 'name', 150), ('pbp', 'planned', 'name', 200),
-                      ('pgrade', 'grade', 'num', 50), ('peffect', 'effect', 'name', 150), ('mats', 'materials', 'name', 70))
+        cols:tuple = (('type', 'type', 'name', 80), ('module', 'module', 'name', 170), ('size', 'size', 'name', 45),
+                      ('bp', 'blueprint', 'name', 200), ('grade', 'grade', 'num', 50), ('effect', 'effect', 'name', 150),
+                      ('pbp', 'planned', 'name', 200), ('pgrade', 'grade', 'num', 50), ('peffect', 'effect', 'name', 150),
+                      ('mats', 'materials', 'name', 70))
         self.tree:TreeviewPlus = TreeviewPlus(list_fr, columns=[c[0] for c in cols], show='headings', style="My.Treeview",
                                               height=min(len(self.mods), 20))
         sb:ttk.Scrollbar = ttk.Scrollbar(list_fr, orient=tk.VERTICAL, command=self.tree.yview)
@@ -300,11 +321,13 @@ class PlanWindow:
         m:dict = self.mods[slot]
         now:tuple = (m['blueprint'], m['grade'], m['effect'])
         cells:tuple = self._cells(m['kind'], *now) if m['blueprint'] or not m['raw'] else (m['raw'], str(m['grade']), '')
-        planned:tuple = ('', '', '') if self.plan[slot] == now else self._cells(m['kind'], *self.plan[slot])
+        bp, grade, effect = self.plan[slot]
+        if bp == now[0]: grade = max(grade, now[1])
+        planned:tuple = ('', '', '') if self.cat.met(now, self.plan[slot]) else self._cells(m['kind'], bp, grade, effect)
         if m['fixed']: planned = (lbls['pre_engineered'], '', '')
         need:dict|None = {} if m['fixed'] else self.cat.cost(now, self.plan[slot])
         mats:str = '?' if need is None else '' if not need else '✗' if short_mats(need) else '✓'
-        return (lbls[GROUPS[m['group']]], self.cat.mods[m['kind']]['name'], *cells, *planned, mats)
+        return (lbls[GROUPS[m['group']]], self.cat.mods[m['kind']]['name'], m['size'], *cells, *planned, mats)
 
 
     def _who(self, names:list) -> list:
@@ -388,7 +411,7 @@ class PlanWindow:
         for s, m in self.mods.items():
             now:tuple = (m['blueprint'], m['grade'], m['effect'])
             bp, grade, _ = self.plan[s]
-            if m['fixed'] or not bp or self.plan[s] == now or self.cat.cost(now, self.plan[s]) == {}: continue
+            if m['fixed'] or not bp or self.cat.met(now, self.plan[s]): continue
             for e in self._who(self.cat.mods[m['kind']]['blueprints'][bp]['grades'].get(str(grade), [])): count[e] = count.get(e, 0) + 1
         self.who['text'] = '\n'.join(f"{e} ({n})" for e, n in sorted(count.items(), key=lambda x: (-x[1], x[0])))
 

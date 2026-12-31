@@ -278,6 +278,7 @@ lbls:dict = {
     "plan_title": "Engineering plan for {ship}",
     "plan_count": "{n} to engineer",
     "module": "Module",
+    "size": "Size",
     "type": "Type",
     "current": "Current",
     "planned": "Planned",

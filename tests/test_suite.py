@@ -3069,6 +3069,32 @@ class TestUIFunctions:
         assert ui.plot_frames['Galaxy'] is ui.sub_fr
         assert ui.get_item('Galaxy', 'source_ac') == harness.plugin.router.system
 
+    def test_higher_grade_needs_nothing(self, harness:TestHarness) -> None:
+        """ A module above its planned grade isn't work to do, but a planned effect it lacks still is. """
+        from types import SimpleNamespace
+        from Router.engineering import Catalogue, PlanWindow
+        cat = Catalogue({'engineers': [{'name': 'Farseer', 'region': 'Bubble'}], 'modules': {'FSD': {
+            'name': 'FSD', 'items': ['int_fsd'], 'aliases': {}, 'effects': {'heavy': {'name': 'Mass Manager'}},
+            'blueprints': {'fsd_long': {'name': 'Long Range', 'grades': {'3': ['Farseer'], '4': ['Farseer']}}}}}})
+        ship = SimpleNamespace(name='Test', loadout={'Modules': [
+            {'Slot': 'FrameShiftDrive', 'Item': 'int_fsd', 'Engineering': {'BlueprintName': 'FSD_Long', 'Level': 4}}]})
+
+        entry:dict = {'slot': 'FrameShiftDrive', 'item': 'int_fsd', 'blueprint': 'fsd_long', 'grade': 3, 'effect': None}
+        for effect, planned, who in ((None, ('', '', '', ''), ''), ('heavy', ('Long Range', '4', 'Mass Manager', '?'), 'Farseer (1)')):
+            ship.plan = [{**entry, 'effect': effect}]
+            win = PlanWindow(harness.root, cat, ship, {'Farseer'}, lambda: None) # type: ignore
+            assert win._values('FrameShiftDrive')[-4:] == planned
+            assert win.who['text'] == who
+            assert len(cat.request(ship, ship.plan, {'Farseer'})) == (1 if effect else 0) # type: ignore
+
+    def test_module_size_and_rating(self, harness:TestHarness) -> None:
+        """ Internals carry their size and rating in the name; weapons and countermeasures take theirs from EDMC's tables. """
+        from Router.engineering import Catalogue
+        for item, size in (('Int_Hyperdrive_Overcharge_Size5_Class5', '5A'), ('Hpt_ShieldBooster_Size0_Class5', '0A'),
+                           ('Hpt_MultiCannon_Gimbal_Medium', '2F'), ('Hpt_Railgun_Fixed_Medium_Burst', '2B'),
+                           ('Hpt_ChaffLauncher_Tiny', '0I'), ('Python_Armour_Grade1', '')):
+            assert Catalogue.size(item) == size, item
+
     def test_show_notice_displays_pending_notice(self, harness:TestHarness) -> None:
         ui = harness.plugin.ui
         harness.plugin.notices.notice_id = 1
